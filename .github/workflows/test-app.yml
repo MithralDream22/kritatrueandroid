@@ -1,0 +1,21 @@
+name: Test app
+on:
+  push:
+    branches: [test-app]
+permissions:
+  contents: read
+jobs:
+  join:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put the parts together and check them
+        run: |
+          cat parts/KritaTouch-test1-arm64.apk.* > KritaTouch-test1-arm64.apk
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          path: KritaTouch-test1-arm64.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 90
