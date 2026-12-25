@@ -37,6 +37,9 @@
 #ifdef Q_OS_ANDROID
 #include <jni.h>
 #endif
+#ifdef HAVE_DESKTOP_GAMEPADS
+#include "KisDesktopGamepads.h"
+#endif
 
 Q_GLOBAL_STATIC(KisGamepadManager, s_instance)
 
@@ -139,6 +142,9 @@ KisGamepadManager::KisGamepadManager()
         }
     });
     load();
+#ifdef HAVE_DESKTOP_GAMEPADS
+    new KisDesktopGamepads(this);
+#endif
 }
 
 KisGamepadManager::~KisGamepadManager()

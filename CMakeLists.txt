@@ -1398,6 +1398,13 @@ if (Mlt7_FOUND)
                 URL "https://www.libsdl.org/"
                 PURPOSE "Required for MLT to render audio buffers. Required **only** when MLT is found on the system." )
 endif()
+if (NOT ANDROID AND NOT SDL2_FOUND)
+    find_package(SDL2)
+    set_package_properties(SDL2 PROPERTIES DESCRIPTION "Simple DirectMedia Layer 2"
+                URL "https://www.libsdl.org/"
+                TYPE OPTIONAL
+                PURPOSE "Used to read game controllers as remote controls on desktop systems" )
+endif()
 macro_bool_to_01(Mlt7_FOUND HAVE_MLT)
 configure_file(config-mlt.h.cmake ${CMAKE_CURRENT_BINARY_DIR}/config-mlt.h)
 

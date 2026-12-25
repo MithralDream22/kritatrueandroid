@@ -515,6 +515,12 @@ set(kritaui_LIB_SRCS
     KisAndroidFileProxy.cpp
 )
 
+if (NOT ANDROID AND TARGET SDL2::SDL2)
+    set(kritaui_LIB_SRCS ${kritaui_LIB_SRCS}
+        touch/KisDesktopGamepads.cpp
+    )
+endif()
+
 if (KSeExpr_FOUND)
     set(kritaui_LIB_SRCS ${kritaui_LIB_SRCS}
         widgets/kis_seexpr_script_chooser.cpp
@@ -819,6 +825,11 @@ if (QT_MAJOR_VERSION STREQUAL "6")
         PROPERTIES
         INCLUDE_DIRECTORIES "${Qt${QT_MAJOR_VERSION}Gui_PRIVATE_INCLUDE_DIRS}"
         )
+endif()
+
+if (NOT ANDROID AND TARGET SDL2::SDL2)
+    target_link_libraries(kritaui PRIVATE SDL2::SDL2)
+    target_compile_definitions(kritaui PRIVATE HAVE_DESKTOP_GAMEPADS)
 endif()
 
 if (Mlt7_FOUND)
