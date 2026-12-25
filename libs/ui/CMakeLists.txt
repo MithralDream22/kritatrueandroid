@@ -376,6 +376,7 @@ set(kritaui_LIB_SRCS
     touch/KisPenLibrary.cpp
     touch/KisPenStore.cpp
     touch/KisPenTray.cpp
+    touch/KisSettingsView.cpp
     touch/KisTouchInterface.cpp
     touch/KisTouchToolRail.cpp
     touch/KisTouchWidgets.cpp

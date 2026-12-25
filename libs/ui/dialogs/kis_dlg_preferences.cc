@@ -9,6 +9,10 @@
 
 #include "kis_dlg_preferences.h"
 
+#include "touch/KisActionCatalog.h"
+#include "touch/KisSettingsView.h"
+#include "touch/KisTouchInterface.h"
+
 #include <config-hdr.h>
 #include <opengl/kis_opengl.h>
 
@@ -2789,6 +2793,18 @@ PopupPaletteTab::PopupPaletteTab(QWidget *parent, const char *name)
 {
     using namespace PopupPaletteTabPrivate;
 
+    QFormLayout *form = qobject_cast<QFormLayout *>(layout());
+    KIS_SAFE_ASSERT_RECOVER_RETURN(form);
+    chkShowVariants = new QCheckBox(i18n("Show variants of the current pen"), this);
+    chkShowVariants->setObjectName("chkShowVariants");
+    form->insertRow(0, chkShowVariants);
+    chkShowSliders = new QCheckBox(i18n("Show brush size and opacity"), this);
+    chkShowSliders->setObjectName("chkShowSliders");
+    form->insertRow(1, chkShowSliders);
+    chkShowActions = new QCheckBox(i18n("Show buttons for actions"), this);
+    chkShowActions->setObjectName("chkShowActions");
+    form->insertRow(2, chkShowActions);
+
     load();
 
     connect(chkShowColorHistory, SIGNAL(toggled(bool)), cmbColorHistorySorting, SLOT(setEnabled(bool)));
@@ -2808,6 +2824,9 @@ void PopupPaletteTab::load()
     cmbSelectorType->setCurrentIndex(config.readEntry<bool>("popuppalette/usevisualcolorselector", false) ? 1 : 0);
     chkShowColorHistory->setChecked(config.readEntry("popuppalette/showColorHistory", true));
     chkShowRotationTrack->setChecked(config.readEntry("popuppalette/showRotationTrack", true));
+    chkShowVariants->setChecked(config.readEntry("popuppalette/showVariants", true));
+    chkShowSliders->setChecked(config.readEntry("popuppalette/showSliders", true));
+    chkShowActions->setChecked(config.readEntry("popuppalette/showActions", true));
     chkUseDynamicSlotCount->setChecked(config.readEntry("popuppalette/useDynamicSlotCount", true));
     grpFixTriangleRotation->setChecked(config.readEntry("popuppalette/fixTriangleRotation", false));
     sbTriangleRotationAngle->setValue(config.readEntry("popuppalette/triangleRotationAngle", 0));
@@ -2833,6 +2852,9 @@ void PopupPaletteTab::save()
     config.writeEntry<bool>("popuppalette/usevisualcolorselector", cmbSelectorType->currentIndex() > 0);
     config.writeEntry<bool>("popuppalette/showColorHistory", chkShowColorHistory->isChecked());
     config.writeEntry<bool>("popuppalette/showRotationTrack", chkShowRotationTrack->isChecked());
+    config.writeEntry<bool>("popuppalette/showVariants", chkShowVariants->isChecked());
+    config.writeEntry<bool>("popuppalette/showSliders", chkShowSliders->isChecked());
+    config.writeEntry<bool>("popuppalette/showActions", chkShowActions->isChecked());
     config.writeEntry<bool>("popuppalette/useDynamicSlotCount", chkUseDynamicSlotCount->isChecked());
     config.writeEntry("popuppalette/colorHistorySorting",
                       allowedColorHistorySortingValues[cmbColorHistorySorting->currentIndex()]);
@@ -2849,6 +2871,9 @@ void PopupPaletteTab::setDefault()
     cmbSelectorType->setCurrentIndex(0);
     chkShowColorHistory->setChecked(true);
     chkShowRotationTrack->setChecked(true);
+    chkShowVariants->setChecked(true);
+    chkShowSliders->setChecked(true);
+    chkShowActions->setChecked(true);
     chkUseDynamicSlotCount->setChecked(true);
     cmbColorHistorySorting->setEnabled(chkShowColorHistory->isChecked());
     lblColorHistorySorting->setEnabled(chkShowColorHistory->isChecked());
@@ -2990,6 +3015,7 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
         addPage(page);
         preferenceSet->setParent(vbox);
         preferenceSet->loadPreferences();
+        m_preferenceSets << preferenceSet;
 
         connect(restoreDefaultsButton, SIGNAL(clicked(bool)), preferenceSet, SLOT(loadDefaultPreferences()), Qt::UniqueConnection);
         connect(this, SIGNAL(accepted()), preferenceSet, SLOT(savePreferences()), Qt::UniqueConnection);
@@ -2998,6 +3024,13 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
     connect(restoreDefaultsButton, SIGNAL(clicked(bool)), this, SLOT(slotDefault()));
 
     KisConfig cfg(true);
+    KisMainWindow *mainWindow = qobject_cast<KisMainWindow *>(parent);
+    if (mainWindow && mainWindow->touchInterface() && mainWindow->touchInterface()->isActive()) {
+        setUpSettingsView(mainWindow);
+        m_settingsView->setCurrentSection(cfg.readEntry<QString>("KisDlgPreferences/CurrentSection"));
+        return;
+    }
+
     QString currentPageName = cfg.readEntry<QString>("KisDlgPreferences/CurrentPage");
     Q_FOREACH(KPageWidgetItem *page, m_pages) {
         if (page->objectName() == currentPageName) {
@@ -3025,7 +3058,347 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
 KisDlgPreferences::~KisDlgPreferences()
 {
     KisConfig cfg(true);
-    cfg.writeEntry<QString>("KisDlgPreferences/CurrentPage", currentPage()->objectName());
+    if (m_settingsView) {
+        cfg.writeEntry<QString>("KisDlgPreferences/CurrentSection", m_settingsView->currentSection());
+    } else {
+        cfg.writeEntry<QString>("KisDlgPreferences/CurrentPage", currentPage()->objectName());
+    }
+}
+
+void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
+{
+    m_settingsView = new KisSettingsView(this);
+    KisSettingsView *v = m_settingsView;
+    setWindowTitle(i18n("Settings"));
+
+    v->addSource(m_general, i18n("General"), []() {
+        GeneralTab *tab = new GeneralTab;
+        tab->setDefault();
+        return tab;
+    });
+    v->addSource(m_displaySettings, i18n("Display"), []() {
+        // Restoring the defaults of this page also writes some of them.
+        KisConfig cfg(false);
+        const bool preferEgl = cfg.preferXcbEglProvider();
+#ifdef HAVE_WAYLAND
+        const KisConfig::DisplayProtocol protocol = cfg.preferredDisplayProtocol();
+#endif
+        DisplaySettingsTab *tab = new DisplaySettingsTab;
+        tab->setDefault();
+        if (KisOpenGL::xcbGlProviderProtocol().has_value()) {
+            cfg.setPreferXcbEglProvider(preferEgl);
+        }
+#ifdef HAVE_WAYLAND
+        cfg.setPreferredDisplayProtocol(protocol);
+#endif
+        return tab;
+    });
+    v->addSource(m_colorSettings, i18n("Color Management"), []() {
+        ColorSettingsTab *tab = new ColorSettingsTab;
+        tab->setDefault();
+        return tab;
+    });
+    v->addSource(m_performanceSettings, i18n("Performance"), []() {
+        PerformanceTab *tab = new PerformanceTab;
+        tab->load(true);
+        return tab;
+    });
+    v->addSource(m_tabletSettings, i18n("Tablet"), []() {
+        TabletSettingsTab *tab = new TabletSettingsTab;
+        tab->setDefault();
+        return tab;
+    });
+    v->addSource(m_fullscreenSettings, i18n("Canvas-only"), []() {
+        FullscreenSettingsTab *tab = new FullscreenSettingsTab(nullptr);
+        tab->setDefault();
+        return tab;
+    });
+    v->addSource(m_popupPaletteSettings, i18n("Pop-up Palette"), []() {
+        PopupPaletteTab *tab = new PopupPaletteTab;
+        tab->setDefault();
+        return tab;
+    });
+
+    QWidget *general = m_general;
+    QWidget *display = m_displaySettings;
+    QWidget *color = m_colorSettings;
+    QWidget *performance = m_performanceSettings;
+    QWidget *tablet = m_tabletSettings;
+    QWidget *canvasOnly = m_fullscreenSettings;
+    QWidget *radial = m_popupPaletteSettings;
+
+    // Things that open in the main window, after the settings have been saved.
+    auto closeAndRun = [this, mainWindow](const char *action) {
+        const QString name = QLatin1String(action);
+        return [this, mainWindow, name]() {
+            accept();
+            QTimer::singleShot(0, mainWindow, [mainWindow, name]() { KisActionCatalog::run(mainWindow, name); });
+        };
+    };
+    KisTouchInterface *touch = mainWindow->touchInterface();
+    auto addHandRows = [this, v, touch]() {
+        QComboBox *hand = new QComboBox;
+        hand->addItems({i18nc("The hand you draw with", "Right"), i18nc("The hand you draw with", "Left")});
+        hand->setCurrentIndex(touch->leftHanded());
+        connect(hand, QOverload<int>::of(&QComboBox::activated), this, [touch](int index) { touch->setLeftHanded(index == 1); });
+        v->addRow(i18n("Hand you draw with"), hand);
+        QComboBox *pens = new QComboBox;
+        pens->addItems({i18nc("Where the pens are", "At the bottom"), i18nc("Where the pens are", "At the side")});
+        pens->setCurrentIndex(touch->pensAtSide());
+        connect(pens, QOverload<int>::of(&QComboBox::activated), this, [touch](int index) { touch->setPensAtSide(index == 1); });
+        v->addRow(i18n("Pens while you draw"), pens);
+    };
+
+    v->beginSection(i18n("Common"), "config-general");
+    v->beginGroup(i18n("Your hand and screen"));
+    addHandRows();
+    v->mirror(general, "cmbStartupSession", i18n("When you open Krita"));
+#ifdef Q_OS_ANDROID
+    v->addLink(i18n("Size of buttons and panels"), i18n("Change..."), closeAndRun("change_interface_scale"));
+#endif
+    v->beginGroup(i18n("Drawing"));
+    v->mirror(general, "cmbTouchPainting", i18n("A finger can draw"));
+    v->take(tablet, "btnTabletTest", i18n("Try the pen..."));
+    v->beginGroup(i18n("Saving"));
+    v->mirror(general, "m_autosaveCheckBox", i18n("Save a copy automatically"));
+    v->mirror(general, "m_autosaveSpinBox", i18n("Save every"));
+    v->beginGroup(i18n("Go to"));
+    v->addLink(i18n("Controller buttons"), i18n("Choose..."), closeAndRun("touch_controller"));
+    v->addLink(i18n("Workspaces"), i18n("Manage..."), closeAndRun("touch_workspaces"));
+    v->addLink(i18n("Interface with menu bar and tool bars"), i18n("Switch to it"), closeAndRun("touch_interface"));
+
+    v->beginSection(i18n("Touch and gestures"), "tool_pan");
+    v->beginGroup(i18n("With fingers on the canvas"));
+    v->takeWhole(new KisGestureTable(this), QString(), 0, nullptr);
+    v->beginGroup(i18n("Finger behavior"));
+    v->take(general, "cmbTouchPainting", i18n("A finger can draw"));
+    v->take(general, "chkTouchPressureSensitivity", i18n("Feel finger pressure (may not work well)"));
+    v->take(general, "chkEnableLongPress", i18n("Hold to open context menus"));
+    v->take(general, "m_groupBoxKineticScrollingSettings", i18n("Scroll lists with a finger (needs restart)"));
+    v->beginGroup(i18n("Mouse, wheel and keys on the canvas"), true);
+    v->takeWhole(m_inputConfiguration, i18n("Canvas Input Settings"), 520, [this]() { m_inputConfiguration->setDefaults(); });
+
+    v->beginSection(i18n("Pen"), "config-tablet");
+    v->beginGroup(i18n("Pressure"));
+    v->take(tablet, "groupBox", i18n("Pressure curve"));
+    v->take(tablet, "grpTabletApi");
+    Q_FOREACH (KisPreferenceSet *set, m_preferenceSets) {
+        if (set->id() == QLatin1String("SPenSettings")) {
+            v->beginGroup(i18n("Buttons on the pen"));
+            v->takeWhole(set, set->header(), 0, [set]() { set->loadDefaultPreferences(); });
+        }
+    }
+    v->beginGroup(i18n("If the pen misbehaves"));
+    v->take(tablet, "chkUseIgnoreHistoricTabletEventsWorkaround", i18n("Lines are jagged (ignore the position history)"));
+    v->take(tablet, "chkUsePageUpDownMouseButtonEmulationWorkaround", i18n("Pen buttons do nothing (page up and down are mouse buttons, Xiaomi)"));
+    v->take(tablet, "chkUseHighFunctionKeyMouseButtonEmulationWorkaround", i18n("Pen button does nothing (F13 is the middle button, OnePlus)"));
+    v->take(tablet, "chkHideTouchAndStylusCursorsWorkaround", i18n("A cursor follows the pen (hide it, Wacom and XP-PEN)"));
+    v->take(tablet, "chkUseRightMiddleClickWorkaround");
+    v->beginGroup(i18n("Speed and tilt"), true);
+    v->take(tablet, "intMaxAllowedBrushSpeed");
+    v->take(tablet, "intBrushSpeedSmoothing");
+    v->take(tablet, "chkUseTimestampsForBrushSpeed");
+    v->take(tablet, "tiltDirectionOffsetAngle");
+
+    v->beginSection(i18n("Controller and keys"), "config-keyboard");
+    v->beginGroup(i18n("Controller"));
+    v->addLink(i18n("Controller buttons"), i18n("Choose..."), closeAndRun("touch_controller"));
+    v->beginGroup(i18n("Keyboard"));
+    v->take(general, "chkIgnoreHighFunctionKeys", i18n("Ignore keys F13 to F24"));
+    v->takeWhole(m_shortcutSettings, i18n("Keyboard Shortcuts"), 520, [this]() { m_shortcutSettings->setDefault(); });
+
+    v->beginSection(i18n("Radial menu"), "config-popup-palette");
+    v->beginGroup(i18n("Contents"));
+    v->take(radial, "chkShowVariants");
+    v->take(radial, "chkShowSliders");
+    v->take(radial, "chkShowActions");
+    v->addNote(i18n("To put something else on one of the buttons, hold it in the radial menu."));
+    v->take(radial, "sbNumPresets", i18n("Most pens in the ring"));
+    v->take(radial, "chkUseDynamicSlotCount", i18n("Fit the ring to the number of pens"));
+    v->take(radial, "cmbSelectorType", i18n("Colors in the middle"));
+    v->take(radial, "chkShowColorHistory", i18n("Colors you used"));
+    v->take(radial, "cmbColorHistorySorting", i18n("Order of used colors"));
+    v->take(radial, "chkShowRotationTrack", i18n("Canvas rotation"));
+    v->beginGroup(i18n("Size"));
+    v->take(radial, "sbPaletteSize", i18n("Size of the menu"));
+    v->take(radial, "sbSelectorSize", i18n("Size of the middle"));
+    v->take(radial, "grpFixTriangleRotation", i18n("Keep the triangle from turning"));
+
+    v->beginSection(i18n("Cursor and outline"), "tool_outline_selection");
+    v->beginGroup(i18n("Brush"));
+    v->take(general, "m_cmbCursorShape", i18n("Cursor"));
+    v->take(general, "m_cmbOutlineShape", i18n("Outline"));
+    v->take(general, "cursorColorButton", i18n("Outline color"));
+    v->beginGroup(i18n("Eraser"));
+    v->take(general, "m_chkSeparateEraserCursor", i18n("Separate settings for the eraser"));
+    v->beginGroup(i18n("Color sampler"));
+    v->take(general, "m_cmbColorSamplerPreviewStyle", i18n("Preview"));
+    v->take(general, "m_frmColorSamplerCircleSettings");
+
+    v->beginSection(i18n("Canvas"), "config-display");
+    v->beginGroup(i18n("Around and behind the picture"));
+    v->take(display, "canvasBorder", i18n("Color around the canvas"));
+    v->take(display, "groupBox", i18n("Transparency"));
+    v->take(display, "chkMoving", i18n("Checks move with the picture"));
+    v->beginGroup(i18n("Pixel grid and selection"));
+    v->take(display, "groupBox_2", i18n("Pixel grid"));
+    v->take(display, "groupBox_3", i18n("Selection"));
+    v->take(display, "chkSelectionOutlineAntialiasing", i18n("Smooth selection outlines"));
+    v->beginGroup(i18n("Moving around"));
+    v->take(general, "intZoomMarginSize", i18n("Empty space when fitting the picture"));
+    v->take(general, "spnZoomSteps", i18n("Zoom steps between 100% and 200%"));
+    v->take(general, "chkZoomHorizontally", i18n("Zoom by dragging sideways"));
+    v->take(display, "hideScrollbars", i18n("Hide the scroll bars on the canvas"));
+    v->take(display, "chkCurveAntialiasing", i18n("Smooth curves"));
+    v->beginGroup(i18n("How it is drawn"), true);
+    v->take(display, "cmbPreferredDisplayProtocol");
+    v->take(display, "lblCurrentDisplayProtocolValue");
+    v->take(display, "grpOpenGL");
+    v->takeRest(m_displaySettings->HDR, i18n("HDR"));
+
+    v->beginSection(i18n("Interface"), "workspace-chooser");
+    v->beginGroup(i18n("Size and text"));
+    addHandRows();
+#ifdef Q_OS_ANDROID
+    v->addLink(i18n("Size of buttons and panels"), i18n("Change..."), closeAndRun("change_interface_scale"));
+#endif
+    v->take(general, "chkUseCustomFont", i18n("Use another font (needs restart)"));
+    v->take(general, "m_chkHiDPI");
+    v->take(general, "cmbIconsInMenu", i18n("Icons in menus"));
+    v->beginGroup(i18n("Hide with \"Canvas only\""));
+    v->take(canvasOnly, "chkMenu", i18n("Menu"));
+    v->take(canvasOnly, "chkToolbar", i18n("Tool bars"));
+    v->take(canvasOnly, "chkDockers", i18n("Tools and panels"));
+    v->take(canvasOnly, "chkScrollbars", i18n("Scroll bars"));
+    v->take(canvasOnly, "chkTitlebar");
+    v->take(canvasOnly, "chkStatusbar", i18n("Status bar"));
+    v->beginGroup(i18n("Messages and helpers"));
+    v->take(general, "m_chkCanvasMessages", i18n("Short messages on the canvas"));
+    v->take(general, "chkEnableSelectionActionBar", i18n("Buttons next to a selection"));
+    v->take(display, "chkHidePopups", i18n("Hide the layer preview"));
+    v->take(display, "chkChannelsAsColor");
+    v->take(general, "groupBox_4", i18n("Where the tool settings are (needs restart)"));
+    v->beginGroup(i18n("Several pictures at once"));
+    v->take(general, "m_cmbMDIType", i18n("Show open pictures as"));
+    v->take(general, "group_subWinMode", i18n("When they are windows"));
+    v->beginGroup(i18n("Start and system"), true);
+    v->take(general, "m_btnChangeSplash", i18n("Picture at the start"));
+    v->take(general, "chkForcedFontDPI", i18n("Fix the size of fonts"));
+    v->take(general, "m_chkNativeFileDialog", i18n("Use the system's file picker"));
+
+    v->beginSection(i18n("Files"), "document-save");
+    v->beginGroup(i18n("Saving"));
+    v->take(general, "m_autosaveCheckBox", i18n("Save a copy automatically"));
+    v->take(general, "m_backupFileCheckBox", i18n("Keep the previous version when you save"));
+    v->take(general, "groupBox_2", i18n("Krita files"));
+    v->take(general, "cmbDefaultExportFileType", i18n("Export as"));
+    v->beginGroup(i18n("Start and session"));
+    v->take(general, "cmbStartupSession", i18n("When you open Krita"));
+    v->take(general, "chkSaveSessionOnQuit", i18n("Save the session when Krita closes"));
+    v->beginGroup(i18n("Pasting"));
+    v->take(general, "grpPasteFrom", i18n("Picture copied in another app"));
+    v->take(general, "chkEnableTransformToolAfterPaste", i18n("Transform right after pasting"));
+    v->takeRest(m_general->Resources, i18n("Where brushes and resources are kept"));
+
+    v->beginSection(i18n("Layers and undo"), "layerbox");
+    v->beginGroup(i18n("Undo"));
+    v->take(general, "m_undoStackSize", i18n("Steps you can undo"));
+    v->take(general, "chkCumulativeUndo", i18n("Join quick strokes into one step"));
+    v->beginGroup(i18n("Layers"));
+    v->take(general, "groupBox_51", i18n("Names of new layers"));
+    v->take(general, "m_chkConvertOnImport");
+    v->beginGroup(i18n("Brushes and tools"));
+    v->take(general, "intMaxBrushSize", i18n("Largest brush"));
+    v->take(general, "cmbFlowMode");
+    v->take(general, "cmbCmykBlendingMode");
+    v->take(general, "m_chkSwitchSelectionCtrlAlt", i18n("Swap Ctrl and Alt for selections"));
+
+    v->beginSection(i18n("Color management"), "config-color-manage");
+    v->beginGroup(i18n("New pictures"));
+    v->take(color, "useDefColorSpace", i18n("Always start with my color model"));
+    v->beginGroup(i18n("Screen"));
+    v->take(color, "monitorprofileholder");
+    v->take(color, "bnAddColorProfile", i18n("Import a screen profile..."));
+    v->take(color, "cmbMonitorIntent");
+    v->take(color, "chkBlackpoint");
+    v->beginGroup(i18n("Pasting and picking"));
+    v->take(color, "grpPasteBehaviour", i18n("Pictures pasted from other apps are"));
+    v->take(color, "grpPickedColorColorSpace", i18n("Colors picked in other apps are"));
+    v->take(color, "chkForcePaletteColor");
+    v->take(color, "cmbColorProfileForEXR");
+    v->take(color, "chkAllowLCMSOptimization");
+    v->takeRest(m_colorSettings->m_page->Display, i18n("More about the screen"));
+    v->beginGroup(i18n("Print preview"), true);
+    v->take(color, "wdgProofingOptions");
+
+    // Settings that come with plugins
+    bool hasColorPanels = false;
+    Q_FOREACH (KisPreferenceSet *set, m_preferenceSets) {
+        if (set->id().contains(QLatin1String("Color"), Qt::CaseInsensitive)) {
+            if (!hasColorPanels) {
+                v->beginSection(i18n("Color panels"), "krita_tool_color_sampler");
+                hasColorPanels = true;
+            }
+            v->beginGroup(set->name());
+            v->takeWhole(set, set->header(), 0, [set]() { set->loadDefaultPreferences(); });
+        }
+    }
+
+    v->beginSection(i18n("Speed and memory"), "config-performance");
+    v->addNote(i18n("Some of these need a restart of Krita."));
+    v->beginGroup(i18n("Memory"));
+    v->take(performance, "groupBox", i18n("Memory"));
+    v->take(performance, "groupBox_2", i18n("Move undo steps to storage"));
+    v->beginGroup(i18n("Faster previews"));
+    v->take(performance, "groupBox_6", i18n("Quick, rough preview first"));
+    v->take(performance, "chkTransformToolUseInStackPreview");
+    v->beginGroup(i18n("Processor and frame rate"), true);
+    v->take(performance, "groupBox_4", i18n("Processor"));
+    v->take(performance, "fpsGroup");
+    v->beginGroup(i18n("For bug reports"), true);
+    v->take(general, "chkUsageLogging", i18n("Keep a log"));
+    v->take(performance, "groupBox_7");
+
+    v->beginSection(i18n("Animation"), "animation_play");
+    v->beginGroup(i18n("Timeline"));
+    v->take(general, "grpAnimation", i18n("Automatically"));
+    v->beginGroup(i18n("Prepared frames"));
+    v->take(performance, "groupBox_3", i18n("Keep prepared frames"));
+    v->take(performance, "groupBox_5", i18n("Which frames"));
+
+    v->beginSection(i18n("Plugins and you"), "user-identity");
+    Q_FOREACH (KisPreferenceSet *set, m_preferenceSets) {
+        if (!set->id().contains(QLatin1String("Color"), Qt::CaseInsensitive) && set->id() != QLatin1String("SPenSettings")) {
+            v->beginGroup(set->name());
+            v->takeWhole(set, set->header(), 0, [set]() { set->loadDefaultPreferences(); });
+        }
+    }
+    v->beginGroup(i18n("Author"));
+    v->takeWhole(m_authorPage, i18n("Author"), 360, nullptr);
+
+    // Whatever got added to the pages and isn't placed above yet
+    v->beginSection(i18n("More"), "configure");
+    Q_FOREACH (QTabWidget *tabs, QList<QTabWidget *>() << m_general->tabWidget << m_displaySettings->tabWidget
+                                                       << m_colorSettings->m_page->tabWidget << m_performanceSettings->tabWidget) {
+        while (tabs->count()) {
+            QWidget *tab = tabs->widget(0);
+            const QString title = tabs->tabText(0).remove(QLatin1Char('&'));
+            tabs->removeTab(0);
+            v->takeRest(tab, title);
+        }
+    }
+    v->finish();
+
+    // In place of the page list
+    pageWidget()->hide();
+    if (QBoxLayout *box = qobject_cast<QBoxLayout *>(layout())) {
+        box->insertWidget(0, v, 1);
+    }
+    button(QDialogButtonBox::RestoreDefaults)->hide();
+    Q_FOREACH (QPushButton *button, buttonBox()->findChildren<QPushButton *>()) {
+        button->setMinimumSize(120, 44);
+    }
+    resize(mainWindow->size().boundedTo(QSize(1180, 860)) * 0.96);
 }
 
 void KisDlgPreferences::showEvent(QShowEvent *event){
@@ -3207,14 +3580,73 @@ void KisDlgPreferences::switchTab(PageDesc page)
     }
 }
 
+void KisDlgPreferences::showInSettingsView(PageDesc page)
+{
+    switch (page.page) {
+    case Shortucts:
+        m_settingsView->showSetting(m_shortcutSettings);
+        break;
+    case Input:
+        m_settingsView->showSetting(m_inputConfiguration);
+        break;
+    case Tablet:
+        m_settingsView->showSetting(m_tabletSettings->m_page->groupBox);
+        break;
+    case Fullscreen:
+        m_settingsView->showSetting(m_fullscreenSettings->chkMenu);
+        break;
+    case PopupPalette:
+        m_settingsView->showSetting(m_popupPaletteSettings->sbPaletteSize);
+        break;
+    case General: {
+        const QMap<int, QWidget *> tabs {{File, m_general->m_autosaveCheckBox},
+                                         {Pasting, m_general->grpPasteFrom},
+                                         {Window, m_general->m_cmbMDIType},
+                                         {Cursor, m_general->m_cmbCursorShape},
+                                         {Tools, m_general->chkEnableSelectionActionBar},
+                                         {Animation, m_general->grpAnimation},
+                                         {Resources, m_general->Resources},
+                                         {MiscellaneousGeneral, m_general->m_undoStackSize}};
+        m_settingsView->showSetting(tabs.value(page.tab, m_general->m_autosaveCheckBox));
+        break;
+    }
+    case Color:
+        m_settingsView->showSetting(page.tab == SoftProofing ? static_cast<QWidget *>(m_colorSettings->m_page->wdgProofingOptions)
+                                        : page.tab == DisplayTab
+                                        ? m_colorSettings->m_page->monitorprofileholder
+                                        : static_cast<QWidget *>(m_colorSettings->m_page->useDefColorSpace));
+        break;
+    case Performance: {
+        const QMap<int, QWidget *> tabs {{GeneralPerformance, m_performanceSettings->groupBox},
+                                         {Advanced, m_performanceSettings->groupBox_4},
+                                         {AnimationCache, m_performanceSettings->groupBox_3},
+                                         {InstantPreview, m_performanceSettings->groupBox_6}};
+        m_settingsView->showSetting(tabs.value(page.tab, m_performanceSettings->groupBox));
+        break;
+    }
+    case Display: {
+        const QMap<int, QWidget *> tabs {{CanvasAcceleration, m_displaySettings->grpOpenGL},
+                                         {HDR, m_displaySettings->HDR},
+                                         {CanvasDecoration, m_displaySettings->groupBox},
+                                         {MiscellaneousDisplay, m_displaySettings->hideScrollbars}};
+        m_settingsView->showSetting(tabs.value(page.tab, m_displaySettings->grpOpenGL));
+        break;
+    }
+    }
+}
+
 bool KisDlgPreferences::editPreferences(std::optional<PageDesc>page)
 {
     connect(this->buttonBox(), SIGNAL(clicked(QAbstractButton*)), this, SLOT(slotButtonClicked(QAbstractButton*)));
 
     if (page.has_value()) {
         PageDesc page_val = page.value();
-        setCurrentPage(getPage(page_val.page));
-        switchTab(page_val);
+        if (m_settingsView) {
+            showInSettingsView(page_val);
+        } else {
+            setCurrentPage(getPage(page_val.page));
+            switchTab(page_val);
+        }
     }
 
     int retval = exec();

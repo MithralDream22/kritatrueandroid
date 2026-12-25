@@ -38,6 +38,9 @@ class KisInputConfigurationPage;
 class KoConfigAuthorPage;
 class KisProofingConfigModel;
 class KisFrameRateLimitModel;
+class KisMainWindow;
+class KisPreferenceSet;
+class KisSettingsView;
 
 /**
  *  "General"-tab for preferences dialog
@@ -402,6 +405,12 @@ public:
     void load();
     void save();
     void setDefault();
+
+private:
+    QCheckBox *chkShowVariants;
+    QCheckBox *chkShowSliders;
+    QCheckBox *chkShowActions;
+
 protected Q_SLOTS:
     void slotSelectorTypeChanged(int index);
 };
@@ -471,6 +480,13 @@ public:
 private:
     KPageWidgetItem* getPage(Page page_enum);
     void switchTab (PageDesc tab);
+
+    /// Sorts the settings into KisSettingsView instead of showing the pages; for the touch interface.
+    void setUpSettingsView(KisMainWindow *mainWindow);
+    void showInSettingsView(PageDesc page);
+
+    KisSettingsView *m_settingsView {nullptr};
+    QList<KisPreferenceSet *> m_preferenceSets;
 
     GeneralTab *m_general;
     ShortcutSettingsTab  *m_shortcutSettings;
