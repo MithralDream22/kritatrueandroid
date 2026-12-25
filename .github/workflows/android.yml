@@ -63,8 +63,8 @@ jobs:
       - name: Get Krita's build tools
         working-directory: krita
         run: |
-          git clone https://invent.kde.org/packaging/krita-deps-management.git -b $DEPS --depth=1
-          git clone https://invent.kde.org/packaging/krita-ci-utilities.git krita-deps-management/ci-utilities --depth=1
+          git clone https://github.com/KDE/krita-deps-management.git -b $DEPS --depth=1
+          git clone https://github.com/KDE/krita-ci-utilities.git krita-deps-management/ci-utilities --depth=1
           python3 -m venv venv --upgrade-deps
           . venv/bin/activate
           pip install -r krita-deps-management/requirements.txt
