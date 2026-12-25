@@ -395,6 +395,12 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Merge name="StandardToolBarMenuHandler" />
       <Action name="lock_toolbars"/>
       <Separator/>
+      <Action name="touch_interface"/>
+      <Action name="touch_pens_at_side"/>
+      <Action name="touch_left_handed"/>
+      <Action name="touch_controller"/>
+      <Action name="touch_workspaces"/>
+      <Separator/>
       <Action name="view_toggledockers"/>
       <Action name="settings_dockers_menu"/>
       <Separator/>
