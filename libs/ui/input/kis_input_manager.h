@@ -65,6 +65,13 @@ public:
     void toggleTabletLogger();
 
     /**
+     * Keys that count as held although no keyboard key is down. A game
+     * controller uses them to start canvas actions such as panning or
+     * zooming. They stay held until this is called again without them.
+     */
+    void setVirtualKeys(const QVector<Qt::Key> &keys);
+
+    /**
      * Installs the input manager as an event filter for \p receiver.
      * Please note that KisInputManager is supposed to handle events
      * for a single receiver only. This is defined by the fact that it

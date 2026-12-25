@@ -139,6 +139,15 @@ void KisInputManager::slotConfigChanged()
 #endif
 }
 
+void KisInputManager::setVirtualKeys(const QVector<Qt::Key> &keys)
+{
+    if (d->virtualKeys == keys) {
+        return;
+    }
+    d->virtualKeys = keys;
+    d->fixShortcutMatcherModifiersState();
+}
+
 void KisInputManager::toggleTabletLogger()
 {
     KisTabletDebugger::instance()->toggleDebugging();
@@ -342,6 +351,12 @@ bool KisInputManager::eventFilterImpl(QEvent * event)
         event->type() == QEvent::TabletRelease ||
         event->type() == QEvent::Wheel) {
 
+        QInputEvent *inputEvent = static_cast<QInputEvent*>(event);
+        if (!d->virtualKeys.isEmpty()) {
+            // Tools read the modifiers from the event itself.
+            inputEvent->setModifiers(inputEvent->modifiers() | d->virtualModifiers());
+        }
+
         /**
          * When Krita (as an application) has no input focus, we cannot
          * handle key events. But at the same time, when the user hovers
@@ -362,7 +377,6 @@ bool KisInputManager::eventFilterImpl(QEvent * event)
              * for this problem. It checks consistency of standard modifiers and resets
              * shortcut's matcher state in case of a trouble.
              */
-            QInputEvent *inputEvent = static_cast<QInputEvent*>(event);
             if (event->type() != QEvent::ShortcutOverride &&
                 !d->matcher.sanityCheckModifiersCorrectness(inputEvent->modifiers())) {
 

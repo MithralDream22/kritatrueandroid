@@ -50,6 +50,7 @@ public class MainActivity extends QtActivity {
     private boolean serviceStarted = false;
     private boolean inFullScreen = false;
     private DonationDialog mDonationDialog = null;
+    private final GamepadInput gamepadInput = new GamepadInput();
 
     @Override
     @SuppressLint("MissingSuperCall")
@@ -121,6 +122,7 @@ public class MainActivity extends QtActivity {
         // onPause() _is_ called when the app starts. If the native lib
         // isn't loaded, it crashes.
         if (haveLibsLoaded) {
+            gamepadInput.releaseAll();
             synchronized(this) {
                 startServiceGeneric(DocumentSaverService.START_SAVING);
             }
@@ -182,6 +184,24 @@ public class MainActivity extends QtActivity {
         }
 
         return super.onKeyUp(keyCode, event);
+    }
+
+    // Controllers are handled before Qt gets to see their events, because Qt
+    // has no names for their buttons and drops them.
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (haveLibsLoaded && applicationLoaded && gamepadInput.handleKey(event)) {
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (haveLibsLoaded && applicationLoaded && gamepadInput.handleMotion(event)) {
+            return true;
+        }
+        return super.dispatchGenericMotionEvent(event);
     }
 
     @Override

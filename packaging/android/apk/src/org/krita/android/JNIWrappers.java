@@ -18,5 +18,7 @@ class JNIWrappers {
     public static native void onSplashDialogDismissed();
     public static native void onScalingDialogShown();
     public static native void onScalingDialogDismissed();
+    /** A null button lets go of all buttons. */
+    public static native void gamepadButton(String button, String device, boolean pressed);
+    public static native boolean gamepadWantsButton(String button);
 }
-

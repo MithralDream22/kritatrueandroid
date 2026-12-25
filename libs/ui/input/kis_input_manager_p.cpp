@@ -539,6 +539,13 @@ void KisInputManager::Private::fixShortcutMatcherModifiersState()
 
 void KisInputManager::Private::fixShortcutMatcherModifiersState(QVector<Qt::Key> newKeys, Qt::KeyboardModifiers modifiers)
 {
+    Q_FOREACH (Qt::Key key, virtualKeys) {
+        if (!newKeys.contains(key)) {
+            newKeys << key;
+        }
+    }
+    modifiers |= virtualModifiers();
+
     QVector<Qt::Key> danglingKeys = matcher.debugPressedKeys();
 
     matcher.handlePolledKeys(newKeys);
@@ -576,6 +583,16 @@ void KisInputManager::Private::fixShortcutMatcherModifiersState(QVector<Qt::Key>
             processUnhandledEvent(&kevent);
         }
     }
+}
+
+Qt::KeyboardModifiers KisInputManager::Private::virtualModifiers() const
+{
+    Qt::KeyboardModifiers modifiers = Qt::NoModifier;
+    modifiers.setFlag(Qt::ShiftModifier, virtualKeys.contains(Qt::Key_Shift));
+    modifiers.setFlag(Qt::ControlModifier, virtualKeys.contains(Qt::Key_Control));
+    modifiers.setFlag(Qt::AltModifier, virtualKeys.contains(Qt::Key_Alt));
+    modifiers.setFlag(Qt::MetaModifier, virtualKeys.contains(Qt::Key_Meta));
+    return modifiers;
 }
 
 qint64 KisInputManager::Private::TabletLatencyTracker::currentTimestamp() const

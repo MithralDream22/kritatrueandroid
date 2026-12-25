@@ -63,6 +63,12 @@ public:
     QString getActionProperty(const QString &name, const QString &property);
 
     /**
+     * @return the translated category the action is listed under in the
+     * shortcut settings, or an empty string for an unknown action
+     */
+    QString getActionCategory(const QString &name) const;
+
+    /**
      * Produces a new QAction based on the .action data files.
      *
      * N.B. this action will not be saved in the registry.

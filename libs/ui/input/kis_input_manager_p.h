@@ -37,6 +37,8 @@ public:
     bool processUnhandledEvent(QEvent *event);
     void setupActions();
     bool handleCompressedTabletEvent(QEvent *event);
+    QVector<Qt::Key> virtualKeys;
+    Qt::KeyboardModifiers virtualModifiers() const;
     void fixShortcutMatcherModifiersState();
     void fixShortcutMatcherModifiersState(QVector<Qt::Key> newKeys, Qt::KeyboardModifiers modifiers);
 

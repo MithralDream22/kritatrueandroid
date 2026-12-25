@@ -66,6 +66,12 @@ public:
     void popup(const QPoint& position) override;
     void dismiss() override;
     bool onScreen() override;
+
+    /**
+     * Closes the menu and picks the pen under the cursor, if there is one.
+     * For opening the menu with a held button and letting go over a pen.
+     */
+    void acceptHovered();
     
     void ensureWithinParent(const QPoint& globalPos, bool useUpperLeft);
 

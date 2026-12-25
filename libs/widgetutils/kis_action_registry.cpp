@@ -366,6 +366,11 @@ QString KisActionRegistry::getActionProperty(const QString &name, const QString 
 
 }
 
+QString KisActionRegistry::getActionCategory(const QString &name) const
+{
+    return d->actionInfoList.value(name).categoryName;
+}
+
 
 void KisActionRegistry::Private::loadActionFiles()
 {

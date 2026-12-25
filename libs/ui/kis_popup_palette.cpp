@@ -1099,6 +1099,17 @@ void KisPopupPalette::dismiss()
     setVisible(false);
 }
 
+void KisPopupPalette::acceptHovered()
+{
+    // The pen may hover without having sent a move event to this widget yet.
+    const QPoint pos = mapFromGlobal(QCursor::pos());
+    const int slot = rect().contains(pos) ? findPresetSlot(pos) : -1;
+    if (slot >= 0 && slot < m_resourceManager->numFavoritePresets()) {
+        Q_EMIT sigChangeActivePaintop(slot);
+    }
+    Q_EMIT finished();
+}
+
 bool KisPopupPalette::onScreen()
 {
     return isVisible();
