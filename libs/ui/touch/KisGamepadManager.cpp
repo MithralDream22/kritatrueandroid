@@ -233,7 +233,7 @@ KisGamepadManager::Layout KisGamepadManager::suggestedLayout()
     layout["l2"] = {"reset_canvas_rotation", "hold:rotate"};
     layout["r2"] = {"", "hold:size"};
     layout["select"] = {"view_show_canvas_only", ""};
-    layout["start"] = {"command_bar_open", ""};
+    layout["start"] = {"touch_finder", ""};
     return layout;
 }
 

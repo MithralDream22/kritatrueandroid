@@ -33,7 +33,7 @@ public:
         setFocusPolicy(Qt::TabFocus);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         setMinimumSize(76, 52);
-        setMaximumHeight(84);
+        setMaximumHeight(96);
     }
 
     void setTexts(const QString &tap, const QString &hold)
@@ -51,7 +51,7 @@ public:
         update();
     }
 
-    QSize sizeHint() const override { return QSize(118, 62); }
+    QSize sizeHint() const override { return QSize(118, 84); }
 
 protected:
     void paintEvent(QPaintEvent *) override
@@ -100,14 +100,24 @@ protected:
             lines << QStringLiteral("–");
         }
         const int smallLine = painter.fontMetrics().height();
-        int y = inner.top() + line + 1;
-        for (const QString &item : lines) {
-            if (y + smallLine > height()) {
-                break;
+        const int top = inner.top() + line + 1;
+        const QRect area(4, top, width() - 8, height() - top - 2);
+        int free = qMax(1, area.height() / smallLine);
+        int y = area.top();
+        for (int i = 0; i < lines.size() && free > 0; i++) {
+            const int most = qMax(1, free - (lines.size() - 1 - i));
+            const QRect needed = painter.fontMetrics().boundingRect(QRect(0, 0, area.width(), 1000),
+                                                                    Qt::AlignHCenter | Qt::TextWordWrap, lines[i]);
+            const int count = qBound(1, qRound(qreal(needed.height()) / smallLine), most);
+            const QRect place(area.left(), y, area.width(), count * smallLine);
+            if (count == 1) {
+                painter.drawText(place, Qt::AlignCenter,
+                                 painter.fontMetrics().elidedText(lines[i], Qt::ElideRight, area.width()));
+            } else {
+                painter.drawText(place, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, lines[i]);
             }
-            painter.drawText(QRect(inner.left(), y, inner.width(), smallLine), Qt::AlignCenter,
-                             painter.fontMetrics().elidedText(item, Qt::ElideRight, inner.width()));
-            y += smallLine;
+            y += count * smallLine;
+            free -= count;
         }
     }
 

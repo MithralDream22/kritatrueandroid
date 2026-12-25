@@ -8,6 +8,7 @@
 #include <algorithm>
 
 #include <QAction>
+#include <QMap>
 #include <QMenu>
 #include <QPixmap>
 #include <QSet>
@@ -144,6 +145,22 @@ QString toolName(KoToolAction *tool)
     return name.isEmpty() ? full : name;
 }
 
+/// Short names for actions whose own text is long or changes, such as "Undo Freehand Brush Stroke".
+QString shortName(const QString &id)
+{
+    const QMap<QString, QString> names {
+        {"edit_undo", i18nc("Short name of an action", "Undo")},
+        {"edit_redo", i18nc("Short name of an action", "Redo")},
+        {"increase_brush_size", i18nc("Short name of an action", "Bigger brush")},
+        {"decrease_brush_size", i18nc("Short name of an action", "Smaller brush")},
+        {"erase_action", i18nc("Short name of an action", "Eraser on/off")},
+        {"previous_preset", i18nc("Short name of an action", "Previous pen")},
+        {"reset_canvas_rotation", i18nc("Short name of an action", "Straighten canvas")},
+        {"view_show_canvas_only", i18nc("Short name of an action", "Only the canvas")},
+    };
+    return names.value(id);
+}
+
 KisActionCatalog::Entry fromAction(QAction *action, const QString &category)
 {
     KisActionCatalog::Entry e;
@@ -155,6 +172,14 @@ KisActionCatalog::Entry fromAction(QAction *action, const QString &category)
     const QString toolTip = plain(action->toolTip()).section(QLatin1String(" ("), 0, 0);
     if (toolTip != e.text && !toolTip.startsWith(QLatin1Char('<'))) {
         e.hint = toolTip;
+    }
+    const QString name = shortName(e.id);
+    if (!name.isEmpty()) {
+        // The usual name stays visible, so that searching for it still works.
+        if (!e.text.startsWith(name)) {
+            e.hint = e.text;
+        }
+        e.text = name;
     }
     return e;
 }
@@ -191,8 +216,9 @@ QVector<Entry> entries(KisMainWindow *window, bool withHoldActions, bool withPen
             if (id.isEmpty() || seen.contains(id) || action->isSeparator() || plain(action->text()).isEmpty()) {
                 continue;
             }
-            // Containers without an effect of their own
-            if (action->menu() || qobject_cast<QWidgetAction *>(action)) {
+            // Containers without an effect of their own. Undo and redo do something besides offering a list.
+            const bool acts = !shortName(id).isEmpty() || !action->shortcut().isEmpty();
+            if ((action->menu() && !acts) || (qobject_cast<QWidgetAction *>(action) && !acts)) {
                 continue;
             }
             seen.insert(id);
