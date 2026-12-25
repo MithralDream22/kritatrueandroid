@@ -190,6 +190,7 @@ void KisPenCard::rebuild()
             connect(raw, &KisUniformPaintOpProperty::valueChanged, button, showValue);
             connect(button, &QToolButton::clicked, raw, [button, items, raw]() {
                 QMenu menu(button);
+                menu.setStyleSheet(KisTouch::menuStyleSheet(button->palette()));
                 for (int i = 0; i < items.size(); i++) {
                     QAction *action = menu.addAction(items[i]);
                     action->setCheckable(true);

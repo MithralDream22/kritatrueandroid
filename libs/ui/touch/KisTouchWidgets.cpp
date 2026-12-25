@@ -29,6 +29,17 @@
 namespace KisTouch
 {
 
+QString menuStyleSheet(const QPalette &palette)
+{
+    return QStringLiteral(
+        "QMenu::item { padding: 7px 34px 7px 34px; }"
+        "QMenu::item:selected { background: %1; color: %2; }"
+        "QMenu::item:disabled { color: %3; }"
+        "QMenu::icon, QMenu::indicator { left: 9px; }")
+        .arg(palette.color(QPalette::Highlight).name(), palette.color(QPalette::HighlightedText).name(),
+             mix(palette.color(QPalette::Window), palette.color(QPalette::WindowText), 0.45).name());
+}
+
 QColor mix(const QColor &a, const QColor &b, qreal amount)
 {
     return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * amount,

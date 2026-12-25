@@ -397,15 +397,7 @@ void KisTouchInterface::openMenu()
             menu.addAction(action);
         }
     }
-    // Lines a finger can hit
-    const QPalette colors = m_window->palette();
-    const QString sheet = QStringLiteral(
-        "QMenu::item { padding: 7px 34px 7px 34px; }"
-        "QMenu::item:selected { background: %1; color: %2; }"
-        "QMenu::item:disabled { color: %3; }"
-        "QMenu::icon, QMenu::indicator { left: 9px; }")
-        .arg(colors.color(QPalette::Highlight).name(), colors.color(QPalette::HighlightedText).name(),
-             KisTouch::mix(colors.color(QPalette::Window), colors.color(QPalette::WindowText), 0.45).name());
+    const QString sheet = KisTouch::menuStyleSheet(m_window->palette());
     menu.setStyleSheet(sheet);
     Q_FOREACH (QMenu *subMenu, m_window->menuBar()->findChildren<QMenu *>()) {
         subMenu->setStyleSheet(sheet);

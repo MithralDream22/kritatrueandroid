@@ -294,6 +294,7 @@ void KisWorkspacePanel::openRowMenu(KoResourceSP workspace, QWidget *anchor)
     const QString name = workspace->name();
     const QString shown = displayName(name);
     QMenu menu(this);
+    menu.setStyleSheet(KisTouch::menuStyleSheet(palette()));
     connect(menu.addAction(i18n("Rename...")), &QAction::triggered, this, [=]() {
         kisTouchAskForText(m_window, i18n("Rename \"%1\"", shown), shown, i18n("Rename"), [=](const QString &newName) {
             if (newName != name && KisResourceUserOperations::renameResourceWithUserInput(m_window, workspace, newName)) {

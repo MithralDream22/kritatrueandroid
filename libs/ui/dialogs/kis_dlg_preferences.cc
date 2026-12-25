@@ -865,8 +865,7 @@ void GeneralTab::setDefault()
         
     m_cmbMDIType->setCurrentIndex((int)QMdiArea::TabbedView);
     m_chkRubberBand->setChecked(cfg.useOpenGL(true));
-    KoColor mdiColor;
-    mdiColor.fromXML(cfg.getMDIBackgroundColor(true));
+    KoColor mdiColor = KoColor::fromXML(cfg.getMDIBackgroundColor(true));
     m_mdiColor->setColor(mdiColor);
     m_backgroundimage->setText(cfg.getMDIBackgroundImage(true));
     m_chkCanvasMessages->setChecked(cfg.showCanvasMessages(true));

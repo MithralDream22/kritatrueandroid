@@ -426,6 +426,7 @@ void KisPenTray::openPenMenu(const QString &pen, QWidget *anchor)
     const bool horizontal = m_orientation == Qt::Horizontal;
 
     QMenu menu(this);
+    menu.setStyleSheet(KisTouch::menuStyleSheet(palette()));
     menu.addSection(KisPenStore::displayName(pen));
     QAction *back = menu.addAction(horizontal ? i18n("Move left") : i18n("Move up"));
     back->setEnabled(position > 0);

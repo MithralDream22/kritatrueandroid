@@ -382,6 +382,7 @@ void KisControllerEditor::openLayoutMenu()
     const QString current = manager->currentLayoutName();
 
     QMenu menu(this);
+    menu.setStyleSheet(KisTouch::menuStyleSheet(palette()));
     Q_FOREACH (const QString &name, manager->layoutNames()) {
         QAction *action = menu.addAction(name);
         action->setCheckable(true);

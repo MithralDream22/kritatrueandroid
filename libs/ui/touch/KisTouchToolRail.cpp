@@ -172,6 +172,7 @@ void KisTouchToolRail::openItemMenu(const QString &id, QWidget *anchor)
         setItems(items);
     };
     QMenu menu(this);
+    menu.setStyleSheet(KisTouch::menuStyleSheet(palette()));
     menu.addSection(KisActionCatalog::entry(m_window, id).text);
     QAction *up = menu.addAction(i18n("Move up"));
     up->setEnabled(position > 0);

@@ -34,6 +34,9 @@ const int targetSize = 48;
 /// The style sheet shared by all panels of the touch interface.
 KRITAUI_EXPORT QString styleSheet(const QPalette &palette);
 
+/// Menu lines a finger can hit.
+KRITAUI_EXPORT QString menuStyleSheet(const QPalette &palette);
+
 /// A color between two others, @p amount 0 gives @p a.
 KRITAUI_EXPORT QColor mix(const QColor &a, const QColor &b, qreal amount);
 
