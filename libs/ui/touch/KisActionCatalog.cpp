@@ -130,6 +130,20 @@ QStringList resourceNames(const QString &type)
     return names;
 }
 
+QString toolName(KoToolAction *tool)
+{
+    // Some tools explain themselves after a colon or in brackets
+    QString name = plain(tool->iconText().isEmpty() ? tool->toolTip() : tool->iconText());
+    const QString full = name;
+    for (const char *mark : {":", ".", " ("}) {
+        const int end = name.indexOf(QLatin1String(mark));
+        if (end > 3) {
+            name.truncate(end);
+        }
+    }
+    return name.isEmpty() ? full : name;
+}
+
 KisActionCatalog::Entry fromAction(QAction *action, const QString &category)
 {
     KisActionCatalog::Entry e;
@@ -162,7 +176,7 @@ QVector<Entry> entries(KisMainWindow *window, bool withHoldActions, bool withPen
         seen.insert(tool->id());
         Entry e;
         e.id = tool->id();
-        e.text = plain(tool->iconText().isEmpty() ? tool->toolTip() : tool->iconText());
+        e.text = toolName(tool);
         e.category = toolCategory;
         e.icon = KisIconUtils::loadIcon(tool->iconName());
         e.shortcut = tool->shortcut();
@@ -209,7 +223,14 @@ QVector<Entry> entries(KisMainWindow *window, bool withHoldActions, bool withPen
         }
     }
 
-    std::stable_sort(result.begin(), result.end(), [](const Entry &a, const Entry &b) {
+    // What people look for most comes first, the rest by name.
+    const QStringList first {i18n("Pens"), toolCategory, workspaceCategory};
+    std::stable_sort(result.begin(), result.end(), [&first](const Entry &a, const Entry &b) {
+        const int rankA = first.contains(a.category) ? first.indexOf(a.category) : first.size();
+        const int rankB = first.contains(b.category) ? first.indexOf(b.category) : first.size();
+        if (rankA != rankB) {
+            return rankA < rankB;
+        }
         const int category = QString::localeAwareCompare(a.category, b.category);
         return category != 0 ? category < 0 : QString::localeAwareCompare(a.text, b.text) < 0;
     });
@@ -272,7 +293,7 @@ Entry entry(KisMainWindow *window, const QString &id)
     }
     Q_FOREACH (KoToolAction *tool, tools(window)) {
         if (tool->id() == id) {
-            e.text = plain(tool->iconText().isEmpty() ? tool->toolTip() : tool->iconText());
+            e.text = toolName(tool);
             e.category = i18n("Tools");
             e.icon = KisIconUtils::loadIcon(tool->iconName());
             e.shortcut = tool->shortcut();
@@ -321,6 +342,29 @@ bool run(KisMainWindow *window, const QString &id)
     return true;
 }
 
+namespace
+{
+/// What Krita calls something that other programs, or people, call differently.
+QString otherWord(const QString &word)
+{
+    // i18n: pairs of a common word and the one Krita uses for the same, separated by commas
+    static const QStringList pairs = i18nc("Pairs of a word people search for and Krita's word for it",
+                                           "flip mirror,bucket fill,eyedropper sampler,picker sampler,lasso freehand,"
+                                           "wand contiguous,marquee selection,shortcut keyboard,preferences configure,"
+                                           "settings configure,smudge blender,layers layer,unselect deselect,"
+                                           "colour color,symmetry mirror,stabilizer smoothing,stabiliser smoothing,"
+                                           "fullscreen canvas-only,resize scale,brushes brush,pressure curve")
+                                         .split(QLatin1Char(','));
+    for (const QString &pair : pairs) {
+        const QStringList words = pair.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        if (words.size() == 2 && word.size() > 2 && words.first().startsWith(word)) {
+            return normalized(words.last());
+        }
+    }
+    return word;
+}
+}
+
 int matchScore(const Entry &entry, const QString &search)
 {
     const QStringList words = normalized(search).split(QLatin1Char(' '), Qt::SkipEmptyParts);
@@ -331,7 +375,10 @@ int matchScore(const Entry &entry, const QString &search)
     const QString text = normalized(entry.text);
     const QString rest = normalized(entry.category + QLatin1Char(' ') + entry.hint);
     int score = 0;
-    for (const QString &word : words) {
+    for (QString word : words) {
+        if (!text.contains(word) && !rest.contains(word)) {
+            word = otherWord(word);
+        }
         if (text.startsWith(word)) {
             score += 40;
         } else if (text.contains(QLatin1Char(' ') + word)) {

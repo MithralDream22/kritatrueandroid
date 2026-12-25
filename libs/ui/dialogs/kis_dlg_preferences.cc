@@ -3227,7 +3227,7 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     v->beginSection(i18n("Cursor and outline"), "tool_outline_selection");
     v->beginGroup(i18n("Brush"));
     v->take(general, "m_cmbCursorShape", i18n("Cursor"));
-    v->take(general, "m_cmbOutlineShape", i18n("Outline"));
+    v->take(general, "widget_2", i18n("Outline"));
     v->take(general, "cursorColorButton", i18n("Outline color"));
     v->beginGroup(i18n("Eraser"));
     v->take(general, "m_chkSeparateEraserCursor", i18n("Separate settings for the eraser"));
@@ -3264,7 +3264,7 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
 #endif
     v->take(general, "chkUseCustomFont", i18n("Use another font (needs restart)"));
     v->take(general, "m_chkHiDPI");
-    v->take(general, "cmbIconsInMenu", i18n("Icons in menus"));
+    v->take(general, "frame2", i18n("Icons in menus"));
     v->beginGroup(i18n("Hide with \"Canvas only\""));
     v->take(canvasOnly, "chkMenu", i18n("Menu"));
     v->take(canvasOnly, "chkToolbar", i18n("Tool bars"));
@@ -3284,7 +3284,7 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     v->beginGroup(i18n("Start and system"), true);
     v->take(general, "m_btnChangeSplash", i18n("Picture at the start"));
     v->take(general, "chkForcedFontDPI", i18n("Fix the size of fonts"));
-    v->take(general, "m_chkNativeFileDialog", i18n("Use the system's file picker"));
+    v->take(general, "frame_4");
 
     v->beginSection(i18n("Files"), "document-save");
     v->beginGroup(i18n("Saving"));
@@ -3300,7 +3300,7 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     v->take(general, "chkEnableTransformToolAfterPaste", i18n("Transform right after pasting"));
     v->takeRest(m_general->Resources, i18n("Where brushes and resources are kept"));
 
-    v->beginSection(i18n("Layers and undo"), "layerbox");
+    v->beginSection(i18n("Layers and undo"), "all-layers");
     v->beginGroup(i18n("Undo"));
     v->take(general, "m_undoStackSize", i18n("Steps you can undo"));
     v->take(general, "chkCumulativeUndo", i18n("Join quick strokes into one step"));
@@ -3308,7 +3308,7 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     v->take(general, "groupBox_51", i18n("Names of new layers"));
     v->take(general, "m_chkConvertOnImport");
     v->beginGroup(i18n("Brushes and tools"));
-    v->take(general, "intMaxBrushSize", i18n("Largest brush"));
+    v->take(general, "frame", i18n("Largest brush"));
     v->take(general, "cmbFlowMode");
     v->take(general, "cmbCmykBlendingMode");
     v->take(general, "m_chkSwitchSelectionCtrlAlt", i18n("Swap Ctrl and Alt for selections"));
@@ -3393,6 +3393,9 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     pageWidget()->hide();
     if (QBoxLayout *box = qobject_cast<QBoxLayout *>(layout())) {
         box->insertWidget(0, v, 1);
+        // Newer versions of the page list keep the buttons inside themselves
+        box->addWidget(buttonBox());
+        buttonBox()->show();
     }
     button(QDialogButtonBox::RestoreDefaults)->hide();
     Q_FOREACH (QPushButton *button, buttonBox()->findChildren<QPushButton *>()) {

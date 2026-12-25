@@ -59,7 +59,7 @@ KisTouchToolRail::KisTouchToolRail(KisMainWindow *window, QWidget *parent)
     area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     outer->addWidget(area, 1);
 
-    QToolButton *all = KisTouch::iconButton("tools", i18n("All tools"), this);
+    QToolButton *all = KisTouch::iconButton("hamburger_menu_dots", i18n("All tools"), this);
     connect(all, &QToolButton::clicked, this, &KisTouchToolRail::openAllTools);
     outer->addWidget(all);
 
@@ -82,6 +82,8 @@ KisTouchToolRail::KisTouchToolRail(KisMainWindow *window, QWidget *parent)
 
     m_items = KisConfig(true).readList<QString>("TouchToolRail", defaultItems());
     connect(window->viewManager()->toolManager(), SIGNAL(changedTool(KoCanvasController*)), SLOT(updateChecked()));
+    // Shown tools that were chosen before there was a canvas
+    connect(window, SIGNAL(activeViewChanged()), SLOT(updateChecked()), Qt::QueuedConnection);
     rebuild();
 }
 

@@ -162,7 +162,7 @@ void KisTouchInterface::createTopBar()
     addButton("configure", i18n("Settings"), [this]() { KisActionCatalog::run(m_window, "options_configure"); });
     m_canvasButtons << addButton("view-fullscreen", i18n("Canvas only"),
                                  [this]() { KisActionCatalog::run(m_window, "view_show_canvas_only"); });
-    m_canvasButtons << addButton("layerbox", i18n("Show or hide the panels"),
+    m_canvasButtons << addButton("all-layers", i18n("Show or hide the panels"),
                                  [this]() { KisActionCatalog::run(m_window, "view_toggledockers"); });
 }
 
@@ -210,6 +210,9 @@ void KisTouchInterface::setActive(bool active)
             }
         }
         m_window->menuBar()->show();
+        Q_FOREACH (QMenu *subMenu, m_window->menuBar()->findChildren<QMenu *>()) {
+            subMenu->setStyleSheet(QString());
+        }
         Q_FOREACH (KisToolBar *toolBar, m_window->findChildren<KisToolBar *>()) {
             if (canvasShown() || toolBar->objectName() == QLatin1String("mainToolBar")) {
                 toolBar->setVisible(toolBar->property(wasVisible).toBool());
@@ -336,7 +339,7 @@ void KisTouchInterface::placeFloating()
     m_controls->setGeometry(x, area.top() + (area.height() - height) / 2, width, height);
     m_controls->raise();
     m_leaveCanvasOnly->move(m_leftHanded ? area.left() + margin : area.right() - margin - m_leaveCanvasOnly->width(),
-                            area.top() + margin);
+                            area.bottom() - margin - m_leaveCanvasOnly->height());
     m_leaveCanvasOnly->raise();
 }
 
@@ -393,6 +396,19 @@ void KisTouchInterface::openMenu()
         if (action->isVisible()) {
             menu.addAction(action);
         }
+    }
+    // Lines a finger can hit
+    const QPalette colors = m_window->palette();
+    const QString sheet = QStringLiteral(
+        "QMenu::item { padding: 7px 34px 7px 34px; }"
+        "QMenu::item:selected { background: %1; color: %2; }"
+        "QMenu::item:disabled { color: %3; }"
+        "QMenu::icon, QMenu::indicator { left: 9px; }")
+        .arg(colors.color(QPalette::Highlight).name(), colors.color(QPalette::HighlightedText).name(),
+             KisTouch::mix(colors.color(QPalette::Window), colors.color(QPalette::WindowText), 0.45).name());
+    menu.setStyleSheet(sheet);
+    Q_FOREACH (QMenu *subMenu, m_window->menuBar()->findChildren<QMenu *>()) {
+        subMenu->setStyleSheet(sheet);
     }
     menu.exec(m_menuButton->mapToGlobal(QPoint(0, m_menuButton->height() + 4)));
 }
@@ -461,6 +477,14 @@ void KisTouchInterface::slotLoadingWorkspace(KisWorkspaceResourceSP workspace)
         gamepad->setCurrentLayoutName(controllerName);
         if (!known) {
             gamepad->setLayout(KisGamepadManager::deserialize(workspace->getString("touch/controller")));
+        }
+    }
+    if (m_active && tools.isEmpty()) {
+        // Made for the classic interface: its toolbox would show the tools a second time.
+        Q_FOREACH (QDockWidget *docker, m_window->dockWidgets()) {
+            if (docker->objectName() == QLatin1String("ToolBox")) {
+                QTimer::singleShot(0, docker, &QWidget::hide);
+            }
         }
     }
     if (workspace->hasProperty("touch/pensAtSide")) {

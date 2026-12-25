@@ -84,6 +84,18 @@ void setControlValue(QWidget *widget, const QVariant &value)
     }
 }
 
+bool sameValue(const QWidget *widget, const QVariant &a, const QVariant &b)
+{
+    if (qobject_cast<const KisColorButton *>(widget)) {
+        // The same color can come out of the configuration in another color space
+        const QColor first = KoColor::fromXML(a.toString()).toQColor();
+        const QColor second = KoColor::fromXML(b.toString()).toQColor();
+        return qAbs(first.red() - second.red()) + qAbs(first.green() - second.green())
+            + qAbs(first.blue() - second.blue()) < 5;
+    }
+    return a == b;
+}
+
 /// Controls the user can see as one setting, without the parts Qt builds them from.
 QList<QWidget *> controlsIn(QWidget *root)
 {
@@ -702,7 +714,7 @@ QList<QWidget *> KisSettingsView::changedControls(Source &source, int section)
         const int controlSection = sectionOf(control);
         const auto byDefault = source.defaults.constFind(control->objectName());
         if (byDefault == source.defaults.constEnd() || controlSection < 0 || (section >= 0 && section != controlSection)
-            || isSwitchedOff(control) || controlValue(control) == byDefault.value()) {
+            || isSwitchedOff(control) || sameValue(control, controlValue(control), byDefault.value())) {
             continue;
         }
         // Of a group of choices only the chosen one is interesting
@@ -809,6 +821,23 @@ struct GestureRow {
     bool isDrag;
 };
 
+/// Plain words for what most people use.
+QString plainGestureName(const QString &actionId, int mode)
+{
+    if (actionId == QLatin1String("Show Popup Widget") && mode == 0) {
+        return i18n("Open the radial menu");
+    } else if (actionId == QLatin1String("Pan Canvas") && mode == 0) {
+        return i18n("Pan the canvas");
+    } else if (actionId == QLatin1String("Zoom and Rotate Canvas") && mode == 0) {
+        return i18n("Move, zoom and rotate the canvas");
+    } else if (actionId == QLatin1String("Alternate Invocation") && mode == 4) {
+        return i18n("Sample a color from the picture");
+    } else if (actionId == QLatin1String("Touch Gestures") && mode == 2) {
+        return i18n("Show only the canvas");
+    }
+    return QString();
+}
+
 bool isDragMode(const QString &actionId, int mode)
 {
     // These follow the fingers, all others happen once.
@@ -872,7 +901,9 @@ void KisGestureTable::reload()
                 if (!isCurrent && !isUseful) {
                     continue;
                 }
-                const QString text = action->id() == QLatin1String("Touch Gestures") ? name
+                const QString plainName = plainGestureName(action->id(), mode);
+                const QString text = !plainName.isEmpty()                             ? plainName
+                    : action->id() == QLatin1String("Touch Gestures")                ? name
                     : modes.size() == 1                                              ? action->name()
                                                                                      : action->name() + QStringLiteral(": ") + name;
                 combo->addItem(text, QVariantList {action->id(), mode});

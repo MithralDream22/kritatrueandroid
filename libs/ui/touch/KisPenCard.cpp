@@ -105,7 +105,7 @@ void KisPenCard::rebuild()
     star->setChecked(store->pens().contains(pen));
     connect(star, &QToolButton::clicked, store, [=](bool on) { on ? store->addPen(pen) : store->removePen(pen); });
     header->addWidget(star);
-    QToolButton *close = KisTouch::iconButton("dialog-cancel", i18n("Close"), this);
+    QToolButton *close = KisTouch::iconButton("close-tab", i18n("Close"), this);
     connect(close, &QToolButton::clicked, this, &KisPenCard::closeRequested);
     header->addWidget(close);
     m_layout->addLayout(header);
@@ -200,27 +200,31 @@ void KisPenCard::rebuild()
             });
             content->addWidget(button);
         } else {
+            qreal factor = 1.0;
             KisTouchSlider *slider = new KisTouchSlider(property->name(), Qt::Horizontal, page);
             if (auto *range = dynamic_cast<KisDoubleSliderBasedPaintOpProperty *>(raw)) {
                 qreal maximum = range->max();
                 if (property->id().contains("size")) {
                     maximum = qMin(maximum, qreal(KisImageConfig(true).maxBrushSize()));
                 }
-                slider->setRange(range->min(), maximum, range->decimals(), qMax(1.0, range->exponentRatio()));
-                slider->setSuffix(range->suffix());
+                const bool isShare = range->min() >= 0.0 && qFuzzyCompare(maximum, 1.0) && range->suffix().isEmpty();
+                factor = isShare ? 100.0 : 1.0;
+                slider->setRange(range->min() * factor, maximum * factor, isShare ? 0 : range->decimals(),
+                                 qMax(1.0, range->exponentRatio()));
+                slider->setSuffix(isShare ? QStringLiteral("%") : range->suffix());
             } else if (auto *range = dynamic_cast<KisIntSliderBasedPaintOpProperty *>(raw)) {
                 slider->setRange(range->min(), range->max(), 0, qMax(1.0, range->exponentRatio()));
                 slider->setSuffix(range->suffix());
             } else {
                 slider->setRange(0, 100, 0);
             }
-            slider->setValue(raw->value().toReal());
+            slider->setValue(raw->value().toReal() * factor);
             const bool isInt = property->type() == KisUniformPaintOpProperty::Int;
-            connect(slider, &KisTouchSlider::valueChanged, raw, [raw, isInt](qreal value) {
-                raw->setValue(isInt ? QVariant(qRound(value)) : QVariant(value));
+            connect(slider, &KisTouchSlider::valueChanged, raw, [raw, isInt, factor](qreal value) {
+                raw->setValue(isInt ? QVariant(qRound(value)) : QVariant(value / factor));
             });
             connect(raw, &KisUniformPaintOpProperty::valueChanged, slider,
-                    [slider](const QVariant &value) { slider->setValue(value.toReal()); });
+                    [slider, factor](const QVariant &value) { slider->setValue(value.toReal() * factor); });
             content->addWidget(slider);
         }
     }

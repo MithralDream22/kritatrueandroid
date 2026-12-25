@@ -423,6 +423,7 @@ KisTouchOverlay::KisTouchOverlay(QWidget *window)
     : QWidget(window->window())
     , m_panel(new QFrame(this))
 {
+    setProperty("_kis_excludeFromLayoutThumbnail", true);
     hide();
     setAttribute(Qt::WA_DeleteOnClose);
     setFocusPolicy(Qt::StrongFocus);
@@ -438,7 +439,7 @@ QBoxLayout *KisTouchOverlay::addHeader(QVBoxLayout *layout, const QString &title
     header->setSpacing(8);
     header->addWidget(KisTouch::heading(title, m_panel));
     header->addStretch();
-    QToolButton *close = KisTouch::iconButton("dialog-cancel", i18n("Close"), m_panel);
+    QToolButton *close = KisTouch::iconButton("close-tab", i18n("Close"), m_panel);
     connect(close, &QToolButton::clicked, this, &KisTouchOverlay::closeOverlay);
     header->addWidget(close);
     layout->addLayout(header);
