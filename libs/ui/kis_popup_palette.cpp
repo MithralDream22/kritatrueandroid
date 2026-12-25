@@ -16,6 +16,18 @@
 #include "kis_canvas2.h"
 #include "kis_config.h"
 #include "kis_popup_palette.h"
+
+#include "KisMainWindow.h"
+#include "touch/KisActionCatalog.h"
+#include "touch/KisActionFinder.h"
+#include "touch/KisPenStore.h"
+#include "touch/KisPenTray.h"
+#include "touch/KisTouchWidgets.h"
+
+#include <QTimer>
+#include <cmath>
+#include <kis_image_config.h>
+
 #include "kis_favorite_resource_manager.h"
 #include "kis_icon_utils.h"
 #include <kis_canvas_resource_provider.h>
@@ -186,9 +198,9 @@ KisPopupPalette::KisPopupPalette(KisViewManager* viewManager, KisCoordinatesConv
     m_mainArea = new QSpacerItem(m_popupPaletteSize, m_popupPaletteSize);
     gLayout->addItem(m_mainArea, 0, 0); // this should push the box to the bottom
     gLayout->setColumnMinimumWidth(1, WIDGET_MARGIN);
-    gLayout->addWidget(m_dockerHud, 0, 2);
+    gLayout->addWidget(m_dockerHud, 0, 2, Qt::AlignVCenter);
     gLayout->setRowMinimumHeight(1, WIDGET_MARGIN);
-    gLayout->addWidget(m_bottomBarWidget, 2, 0);
+    gLayout->addWidget(m_bottomBarWidget, 2, 0, Qt::AlignHCenter);
 
     QHBoxLayout* hLayout = new QHBoxLayout(m_bottomBarWidget);
     
@@ -245,6 +257,29 @@ KisPopupPalette::KisPopupPalette(KisViewManager* viewManager, KisCoordinatesConv
     hLayout->addWidget(zoomToOneHundredPercentButton);
     hLayout->addWidget(fitToViewButton);
     
+    m_longPressTimer = new QTimer(this);
+    m_longPressTimer->setSingleShot(true);
+    m_longPressTimer->setInterval(550);
+    connect(m_longPressTimer, &QTimer::timeout, this, [this]() {
+        const OuterHit hit = m_pressedOuterItem;
+        if (hit.item == ActionItem && hit == m_hoveredOuterItem) {
+            m_pressedOuterItem = OuterHit();
+            chooseAction(hit.index);
+        }
+    });
+    connect(KisPenStore::instance(), &KisPenStore::sigChanged, this, [this]() {
+        if (isVisible()) {
+            updateVariants();
+            update();
+        }
+    });
+    connect(viewManager->canvasResourceProvider(), &KisCanvasResourceProvider::sigPaintOpPresetChanged, this, [this]() {
+        if (isVisible()) {
+            updateVariants();
+            update();
+        }
+    });
+
     setVisible(false);
     reconfigure();
 
@@ -324,7 +359,22 @@ void KisPopupPalette::reconfigure()
          m_clearColorHistoryButton->setVisible(false);
     }
 
-    m_mainArea->changeSize(m_popupPaletteSize, m_popupPaletteSize);
+    m_showVariants = config.readEntry("popuppalette/showVariants", true);
+    m_showSliders = config.readEntry("popuppalette/showSliders", true);
+    m_actions = config.readEntry("popuppalette/showActions", true)
+        ? config.readList<QString>("popuppalette/actions", defaultActions())
+        : QStringList();
+    m_actionIcons.clear();
+    m_actionTexts.clear();
+    Q_FOREACH (const QString &id, m_actions) {
+        const KisActionCatalog::Entry entry = KisActionCatalog::entry(m_viewManager->mainWindow(), id);
+        m_actionIcons << entry.icon;
+        m_actionTexts << entry.text;
+    }
+    m_outerMargin = m_showVariants || m_showSliders || !m_actions.isEmpty() ? 64 : 0;
+
+    m_mainArea->changeSize(m_popupPaletteSize + 2 * m_outerMargin, m_popupPaletteSize + 2 * m_outerMargin);
+    m_bottomBarWidget->setMaximumWidth(m_popupPaletteSize);
 
     bool useVisualSelector = config.readEntry<bool>("popuppalette/usevisualcolorselector", false);
     if (m_colorSelector) {
@@ -371,6 +421,8 @@ void KisPopupPalette::reconfigure()
     m_colorSelector->move(m_popupPaletteSize/2 - selectorRadius, m_popupPaletteSize/2 - selectorRadius);
     m_colorSelector->resize(m_popupPaletteSize - 2*m_colorSelector->x(), m_popupPaletteSize - 2*m_colorSelector->y());
 
+    m_colorSelector->move(m_colorSelector->pos() + QPoint(m_outerMargin, m_outerMargin));
+
     // ellipse - to make sure the widget doesn't eat events meant for recent colors or brushes
     //         - needs to be +2 pixels on every side for anti-aliasing to look nice on high dpi displays
     // rectangle - to make sure the area doesn't extend outside of the widget
@@ -388,7 +440,7 @@ void KisPopupPalette::reconfigure()
     // the margin in degrees between buttons
     qreal margin = 10.0; 
     // visual center
-    qreal center = m_popupPaletteSize/2 - auxButtonSize/2.0;
+    qreal center = m_outerMargin + m_popupPaletteSize/2 - auxButtonSize/2.0;
     qreal length = m_popupPaletteSize/2 + auxButtonSize/2.0 + 5;
     {
         int buttonCount = 2;
@@ -566,7 +618,7 @@ QSize KisPopupPalette::sizeHint() const
 {
     // Note: the canvas popup widget system "abuses" the sizeHint to determine
     // the position to show the widget; this does not reflect the true size.
-    return QSize(m_popupPaletteSize, m_popupPaletteSize);
+    return QSize(m_popupPaletteSize + 2 * m_outerMargin, m_popupPaletteSize + 2 * m_outerMargin);
 }
 
 void KisPopupPalette::paintEvent(QPaintEvent* e)
@@ -580,6 +632,9 @@ void KisPopupPalette::paintEvent(QPaintEvent* e)
 
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
+
+    painter.translate(circleOrigin());
+    paintOuterItems(painter);
 
     if (m_isOverFgBgColors) {
         painter.save();
@@ -840,8 +895,21 @@ QRectF KisPopupPalette::rotationIndicatorRect(qreal rotationAngle) const
 
 void KisPopupPalette::mouseMoveEvent(QMouseEvent *event)
 {
-    QPointF point = event->localPos();
+    QPointF point = event->localPos() - circleOrigin();
     event->accept();
+
+    if (m_pressedOuterItem.item == SizeArc || m_pressedOuterItem.item == OpacityArc) {
+        moveSlider(m_pressedOuterItem.item, point);
+        return;
+    }
+    if (!m_isRotatingCanvasIndicator) {
+        const OuterHit hit = outerItemAt(point);
+        if (hit != m_hoveredOuterItem) {
+            m_hoveredOuterItem = hit;
+            setToolTip(outerToolTip(hit));
+            update();
+        }
+    }
 
     if (m_showRotationTrack) {
         // check if mouse is over the canvas rotation knob
@@ -969,6 +1037,21 @@ void KisPopupPalette::mousePressEvent(QMouseEvent *event)
     event->accept();
 
     if (event->button() == Qt::LeftButton) {
+        const QPointF point = event->localPos() - circleOrigin();
+        m_pressedOuterItem = m_hoveredOuterItem = outerItemAt(point);
+        const QPointF center(m_popupPaletteSize / 2, m_popupPaletteSize / 2);
+        m_pressedNothing = m_pressedOuterItem.item == NoOuterItem && !m_isOverFgBgColors
+            && kisDistance(point, center) > m_popupPaletteSize / 2 + 12;
+        if (m_pressedOuterItem.item == SizeArc || m_pressedOuterItem.item == OpacityArc) {
+            moveSlider(m_pressedOuterItem.item, point);
+            return;
+        }
+        if (m_pressedOuterItem.item != NoOuterItem) {
+            m_longPressTimer->start();
+            update();
+            return;
+        }
+
         if (m_showRotationTrack) {
             if (m_isOverCanvasRotationIndicator) {
                 m_isRotatingCanvasIndicator = true;
@@ -1103,7 +1186,14 @@ void KisPopupPalette::acceptHovered()
 {
     // The pen may hover without having sent a move event to this widget yet.
     const QPoint pos = mapFromGlobal(QCursor::pos());
-    const int slot = rect().contains(pos) ? findPresetSlot(pos) : -1;
+    const QPointF point = pos - circleOrigin();
+    const OuterHit hit = rect().contains(pos) ? outerItemAt(point) : OuterHit();
+    if (hit.item == VariantItem || hit.item == ActionItem) {
+        Q_EMIT finished();
+        activateOuterItem(hit);
+        return;
+    }
+    const int slot = rect().contains(pos) ? findPresetSlot(point) : -1;
     if (slot >= 0 && slot < m_resourceManager->numFavoritePresets()) {
         Q_EMIT sigChangeActivePaintop(slot);
     }
@@ -1150,6 +1240,10 @@ void KisPopupPalette::showEvent(QShowEvent *event)
 
     m_clicksEater->reset();
 
+    m_hoveredOuterItem = m_pressedOuterItem = OuterHit();
+    m_pressedNothing = false;
+    updateVariants();
+
     // don't set the zoom slider if we are outside of the zoom slider bounds. It will change the zoom level to within
     // the bounds and cause the canvas to jump between the slider's min and max
     if (m_coordinatesConverter->zoomInPercent() > zoomSliderMinValue &&
@@ -1182,7 +1276,7 @@ void KisPopupPalette::tabletEvent(QTabletEvent *event)
 
 void KisPopupPalette::mouseReleaseEvent(QMouseEvent *event)
 {
-    QPointF point = event->localPos();
+    QPointF point = event->localPos() - circleOrigin();
     event->accept();
 
     /**
@@ -1205,7 +1299,26 @@ void KisPopupPalette::mouseReleaseEvent(QMouseEvent *event)
 
     m_isRotatingCanvasIndicator = false;
 
+    m_longPressTimer->stop();
+    if (event->button() == Qt::LeftButton && m_pressedOuterItem.item != NoOuterItem) {
+        const OuterHit pressed = m_pressedOuterItem;
+        m_pressedOuterItem = OuterHit();
+        update();
+        if (outerItemAt(point) == pressed) {
+            activateOuterItem(pressed);
+        }
+        return;
+    }
+
     if (event->button() == Qt::LeftButton) {
+        if (m_pressedNothing && !m_isOverFgBgColors
+            && !QPainterPath(drawFgBgColorIndicator(0) + drawFgBgColorIndicator(1)).contains(point)) {
+            // Next to the menu is like next to its window: it closes.
+            m_pressedNothing = false;
+            Q_EMIT finished();
+            return;
+        }
+        m_pressedNothing = false;
         if (m_isOverFgBgColors) {
             m_viewManager->slotToggleFgBg();
         }
@@ -1611,4 +1724,279 @@ int KisPopupPalette::findPresetSlot(QPointF position) const
         }
     }
     return -1;
+}
+
+// What lies around the circle: the variants of the current pen on top, brush
+// size and opacity at the sides, and the user's own actions at the bottom.
+
+namespace
+{
+const qreal arcRadiusOffset = 26.0; ///< of the sliders, from the edge of the circle
+const qreal arcLow = -32.0; ///< angles from the horizontal, up is positive
+const qreal arcHigh = 20.0;
+const qreal arcWidth = 20.0;
+const qreal brushSizeExponent = 3.0; ///< small sizes need more room
+
+qreal largestBrushSize()
+{
+    return qMin(1000, KisImageConfig(true).maxBrushSize());
+}
+}
+
+QStringList KisPopupPalette::defaultActions()
+{
+    return {"edit_undo", "edit_redo", "erase_action", "deselect", "clear"};
+}
+
+void KisPopupPalette::updateVariants()
+{
+    m_variants.clear();
+    m_currentVariant.clear();
+    KisPaintOpPresetSP preset = m_viewManager->canvasResourceProvider()->currentPreset();
+    if (m_showVariants && preset) {
+        m_currentVariant = preset->name();
+        m_variants = KisPenStore::instance()->variants(m_currentVariant);
+        const int most = m_popupPaletteSize < 330 ? 3 : 5;
+        const int current = m_variants.indexOf(m_currentVariant);
+        if (m_variants.size() > most) {
+            m_variants = m_variants.mid(qBound(0, current - most / 2, m_variants.size() - most), most);
+        }
+    }
+}
+
+QRectF KisPopupPalette::variantRect(int index) const
+{
+    // Chips along the upper edge, the outer ones a bit lower. The last one is "+".
+    const int count = m_variants.size() + 1;
+    const qreal space = m_popupPaletteSize + 2 * m_outerMargin;
+    const qreal width = qMin(100.0, space / qMax(count, 1) - 6);
+    const qreal x = (index - (count - 1) / 2.0) * (width + 6);
+    const qreal radius = m_popupPaletteSize / 2 + 45;
+    const qreal y = -std::sqrt(qMax(0.0, radius * radius - x * x));
+    const qreal center = m_popupPaletteSize / 2;
+    return QRectF(center + x - width / 2, qMax(center + y - 18, qreal(-m_outerMargin + 2)), width, 36);
+}
+
+QRectF KisPopupPalette::actionRect(int index) const
+{
+    const qreal radius = m_popupPaletteSize / 2 + 36;
+    const qreal step = qRadiansToDegrees(52.0 / radius);
+    const qreal angle = 180.0 - (index - (m_actions.size() - 1) / 2.0) * step;
+    const QPointF center = QPointF(m_popupPaletteSize / 2, m_popupPaletteSize / 2) + drawPointOnAngle(angle, radius);
+    return QRectF(center - QPointF(23, 23), QSizeF(46, 46));
+}
+
+QPainterPath KisPopupPalette::sliderPath(bool leftSide, qreal upTo, qreal width) const
+{
+    const qreal radius = m_popupPaletteSize / 2 + arcRadiusOffset;
+    const QRectF circle(m_popupPaletteSize / 2 - radius, m_popupPaletteSize / 2 - radius, 2 * radius, 2 * radius);
+    const qreal span = qMax(0.1, (arcHigh - arcLow) * upTo);
+    QPainterPath line;
+    if (leftSide) {
+        line.arcMoveTo(circle, 180 - arcLow);
+        line.arcTo(circle, 180 - arcLow, -span);
+    } else {
+        line.arcMoveTo(circle, arcLow);
+        line.arcTo(circle, arcLow, span);
+    }
+    QPainterPathStroker stroker;
+    stroker.setWidth(width);
+    stroker.setCapStyle(Qt::RoundCap);
+    return stroker.createStroke(line);
+}
+
+KisPopupPalette::OuterHit KisPopupPalette::outerItemAt(const QPointF &point) const
+{
+    OuterHit hit;
+    if (m_showVariants && !m_currentVariant.isEmpty()) {
+        for (int i = 0; i <= m_variants.size(); i++) {
+            if (variantRect(i).adjusted(-3, -5, 3, 5).contains(point)) {
+                hit.item = VariantItem;
+                hit.index = i;
+                return hit;
+            }
+        }
+    }
+    for (int i = 0; i < m_actions.size(); i++) {
+        if (actionRect(i).adjusted(-2, -2, 2, 2).contains(point)) {
+            hit.item = ActionItem;
+            hit.index = i;
+            return hit;
+        }
+    }
+    if (m_showSliders) {
+        for (bool left : {true, false}) {
+            if (sliderPath(left, 1.0, 40).contains(point)) {
+                hit.item = left ? SizeArc : OpacityArc;
+                return hit;
+            }
+        }
+    }
+    return hit;
+}
+
+QString KisPopupPalette::outerToolTip(const OuterHit &hit) const
+{
+    switch (hit.item) {
+    case VariantItem:
+        return hit.index < m_variants.size() ? KisPenStore::instance()->variantLabel(m_variants[hit.index])
+                                             : i18n("Keep the current settings as another variant of this pen");
+    case ActionItem:
+        return i18nc("%1 is the name of an action", "%1\nHold to choose something else", m_actionTexts.value(hit.index));
+    case SizeArc:
+        return i18n("Brush size");
+    case OpacityArc:
+        return i18n("Opacity");
+    case NoOuterItem:
+        break;
+    }
+    return QString();
+}
+
+qreal KisPopupPalette::sliderPosition(OuterItem arc) const
+{
+    KisCanvasResourceProvider *provider = m_viewManager->canvasResourceProvider();
+    if (arc == OpacityArc) {
+        return qBound(0.0, qreal(provider->opacity()), 1.0);
+    }
+    const qreal value = (provider->size() - 1.0) / (largestBrushSize() - 1.0);
+    return std::pow(qBound(0.0, value, 1.0), 1.0 / brushSizeExponent);
+}
+
+void KisPopupPalette::moveSlider(OuterItem arc, const QPointF &point)
+{
+    const QPointF fromCenter = point - QPointF(m_popupPaletteSize / 2, m_popupPaletteSize / 2);
+    const qreal sideways = arc == SizeArc ? -fromCenter.x() : fromCenter.x();
+    const qreal angle = qRadiansToDegrees(qAtan2(-fromCenter.y(), qMax(1.0, sideways)));
+    const qreal position = qBound(0.0, (angle - arcLow) / (arcHigh - arcLow), 1.0);
+    KisCanvasResourceProvider *provider = m_viewManager->canvasResourceProvider();
+    if (arc == OpacityArc) {
+        provider->setOpacity(qRound(position * 100) / 100.0);
+    } else {
+        const qreal size = 1.0 + std::pow(position, brushSizeExponent) * (largestBrushSize() - 1.0);
+        provider->setSize(size < 10 ? qRound(size * 10) / 10.0 : qRound(size));
+    }
+    update();
+}
+
+void KisPopupPalette::paintOuterItems(QPainter &painter)
+{
+    if (m_outerMargin == 0) {
+        return;
+    }
+    painter.save();
+    const QColor window = palette().color(QPalette::Window);
+    const QColor text = palette().color(QPalette::WindowText);
+    const QColor accent = palette().color(QPalette::Highlight);
+    const QColor border = KisTouch::mix(window, text, 0.25);
+    QFont small = font();
+    small.setPointSizeF(font().pointSizeF() * 0.9);
+    painter.setFont(small);
+
+    if (m_showVariants && !m_currentVariant.isEmpty()) {
+        for (int i = 0; i <= m_variants.size(); i++) {
+            const bool isAdd = i == m_variants.size();
+            const bool isCurrent = !isAdd && m_variants[i] == m_currentVariant;
+            const bool isHovered = m_hoveredOuterItem.item == VariantItem && m_hoveredOuterItem.index == i;
+            const QRectF rect = variantRect(i);
+            painter.setPen(QPen(isHovered ? accent : border, isHovered ? 2 : 1));
+            painter.setBrush(isCurrent ? accent : window);
+            painter.drawRoundedRect(rect, 18, 18);
+            painter.setPen(isCurrent ? palette().color(QPalette::HighlightedText) : text);
+            const QString label = isAdd ? i18n("+ Variant") : KisPenStore::instance()->variantLabel(m_variants[i]);
+            painter.drawText(rect, Qt::AlignCenter,
+                             painter.fontMetrics().elidedText(label, Qt::ElideRight, int(rect.width()) - 14));
+        }
+    }
+
+    for (int i = 0; i < m_actions.size(); i++) {
+        const bool isHovered = m_hoveredOuterItem.item == ActionItem && m_hoveredOuterItem.index == i;
+        const bool isPressed = m_pressedOuterItem.item == ActionItem && m_pressedOuterItem.index == i;
+        const QAction *action = KisActionCatalog::action(m_viewManager->mainWindow(), m_actions[i]);
+        const bool isOn = isPressed || (action && action->isCheckable() && action->isChecked());
+        const QRectF rect = actionRect(i);
+        painter.setPen(QPen(isHovered ? accent : border, isHovered ? 2 : 1));
+        painter.setBrush(isOn ? accent : window);
+        painter.drawEllipse(rect);
+        if (m_actionIcons[i].isNull()) {
+            painter.setPen(isOn ? palette().color(QPalette::HighlightedText) : text);
+            painter.drawText(rect, Qt::AlignCenter, m_actionTexts[i].left(4));
+        } else {
+            m_actionIcons[i].paint(&painter, rect.adjusted(12, 12, -12, -12).toRect());
+        }
+    }
+
+    if (m_showSliders) {
+        KisCanvasResourceProvider *provider = m_viewManager->canvasResourceProvider();
+        for (OuterItem arc : {SizeArc, OpacityArc}) {
+            const bool left = arc == SizeArc;
+            const bool isActive = m_hoveredOuterItem.item == arc || m_pressedOuterItem.item == arc;
+            painter.setPen(QPen(isActive ? accent : border, isActive ? 2 : 1));
+            painter.setBrush(window);
+            painter.drawPath(sliderPath(left, 1.0, arcWidth));
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(accent);
+            painter.drawPath(sliderPath(left, sliderPosition(arc), arcWidth - 8));
+
+            const qreal size = provider->size();
+            const QString value = left ? QString::number(size, 'f', size < 10 ? 1 : 0)
+                                       : QString::number(qRound(provider->opacity() * 100)) + QLatin1Char('%');
+            const qreal radius = m_popupPaletteSize / 2 + arcRadiusOffset + 4;
+            const qreal angle = qDegreesToRadians(arcHigh + 7.0);
+            const QPointF center(m_popupPaletteSize / 2 + (left ? -1 : 1) * radius * qCos(angle),
+                                 m_popupPaletteSize / 2 - radius * qSin(angle));
+            const QRectF rect(center - QPointF(21, 9), QSizeF(42, 18));
+            painter.setBrush(window);
+            painter.drawRoundedRect(rect, 9, 9);
+            painter.setPen(text);
+            painter.drawText(rect, Qt::AlignCenter, value);
+        }
+    }
+    painter.restore();
+}
+
+void KisPopupPalette::activateOuterItem(const OuterHit &hit)
+{
+    KisMainWindow *window = m_viewManager->mainWindow();
+    if (hit.item == VariantItem) {
+        if (hit.index < m_variants.size()) {
+            KisPenTray::selectPen(window, m_variants[hit.index]);
+            updateVariants();
+            update();
+        } else {
+            Q_EMIT finished();
+            QTimer::singleShot(0, window, [window]() { KisPenTray::saveAsVariant(window); });
+        }
+    } else if (hit.item == ActionItem) {
+        const QString id = m_actions[hit.index];
+        if (KisActionCatalog::isRepeatable(id)) {
+            // like undo: probably needed more than once
+            KisActionCatalog::run(window, id);
+            update();
+        } else {
+            Q_EMIT finished();
+            QTimer::singleShot(0, window, [window, id]() { KisActionCatalog::run(window, id); });
+        }
+    }
+}
+
+void KisPopupPalette::chooseAction(int index)
+{
+    QPointer<KisPopupPalette> self(this);
+    KisMainWindow *window = m_viewManager->mainWindow();
+    const QString previous = m_actionTexts.value(index);
+    Q_EMIT finished();
+    QTimer::singleShot(0, window, [=]() {
+        KisActionFinder::choose(window, i18n("In the radial menu instead of \"%1\"", previous), false, [=](const QString &id) {
+            KisConfig config(false);
+            QStringList actions = config.readList<QString>("popuppalette/actions", defaultActions());
+            if (index < actions.size()) {
+                actions[index] = id;
+                config.writeList("popuppalette/actions", actions);
+            }
+            if (self) {
+                self->slotConfigurationChanged();
+            }
+        });
+    });
 }

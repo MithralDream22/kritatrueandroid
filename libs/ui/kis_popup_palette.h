@@ -42,6 +42,8 @@ struct CachedPresetLayout {
     qreal thirdRowPos{0};
 };
 
+class QTimer;
+
 class KisPopupPalette : public QWidget, public KisPopupWidgetInterface
 {
     Q_OBJECT
@@ -67,8 +69,11 @@ public:
     void dismiss() override;
     bool onScreen() override;
 
+    /// The actions around the circle when the user hasn't picked their own.
+    static QStringList defaultActions();
+
     /**
-     * Closes the menu and picks the pen under the cursor, if there is one.
+     * Closes the menu and picks the pen or action under the cursor, if there is one.
      * For opening the menu with a held button and letting go over a pen.
      */
     void acceptHovered();
@@ -123,6 +128,48 @@ private:
     QPainterPath createPathFromPresetIndex(int index) const;
 
     void calculateRotationSnapAreas();
+
+    /// What lies around the circle, for quick use without leaving the menu.
+    enum OuterItem {
+        NoOuterItem,
+        VariantItem,
+        ActionItem,
+        SizeArc,
+        OpacityArc
+    };
+    struct OuterHit {
+        OuterItem item {NoOuterItem};
+        int index {-1};
+        bool operator==(const OuterHit &rhs) const { return item == rhs.item && index == rhs.index; }
+        bool operator!=(const OuterHit &rhs) const { return !(*this == rhs); }
+    };
+
+    /// @p point is relative to the top left of the circle, like everything else here.
+    OuterHit outerItemAt(const QPointF &point) const;
+    QString outerToolTip(const OuterHit &hit) const;
+    QRectF variantRect(int index) const;
+    QRectF actionRect(int index) const;
+    QPainterPath sliderPath(bool leftSide, qreal upTo, qreal width) const;
+    qreal sliderPosition(OuterItem arc) const;
+    void moveSlider(OuterItem arc, const QPointF &point);
+    void paintOuterItems(QPainter &painter);
+    void updateVariants();
+    void activateOuterItem(const OuterHit &hit);
+    void chooseAction(int index);
+    QPointF circleOrigin() const { return QPointF(m_outerMargin, m_outerMargin); }
+
+    int m_outerMargin {0};
+    bool m_showVariants {true};
+    bool m_showSliders {true};
+    QStringList m_actions;
+    QVector<QIcon> m_actionIcons;
+    QStringList m_actionTexts;
+    QStringList m_variants;
+    QString m_currentVariant;
+    OuterHit m_hoveredOuterItem;
+    OuterHit m_pressedOuterItem;
+    bool m_pressedNothing {false};
+    QTimer *m_longPressTimer {nullptr};
 
     QPoint m_mirrorPos {};
     int m_maxPresetSlotCount {10};
