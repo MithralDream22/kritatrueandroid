@@ -1,0 +1,105 @@
+name: Android
+
+on:
+  push:
+    branches: [touch-ui]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      KDECI_ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      KDECI_ANDROID_NDK_ROOT: /usr/local/lib/android/sdk/ndk/27.3.13750724
+      KDECI_ANDROID_ABI: arm64-v8a
+      KDECI_PACKAGE_PROJECT: teams/ci-artifacts/krita-android-arm64-v8a
+      KDECI_BUILD_TYPE: Release
+      KDECI_GITLAB_SERVER: https://invent.kde.org/
+      KDECI_COMPRESS_PACKAGES_ON_DOWNLOAD: "false"
+      KDECI_SKIP_ECM_ANDROID_TOOLCHAIN: "true"
+      KDECI_EXTRA_CMAKE_ARGS: -DHIDE_SAFE_ASSERTS=ON -DBUILD_TESTING=OFF
+      KDECI_WORKDIR_PATH: /mnt/wd
+      KDECI_CACHE_PATH: /mnt/artifacts
+      KDECI_CC_CACHE: /mnt/ccache
+      CCACHE_MAXSIZE: 3G
+      KRITACI_ANDROID_PACKAGE_TYPE: debug
+      KRITACI_ARCHIVE_ARTIFACTS: "false"
+      DEPS: master
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: krita
+      - name: Free disk space and install tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo mkdir -p /mnt/wd /mnt/artifacts /mnt/ccache && sudo chown -R $USER /mnt/wd /mnt/artifacts /mnt/ccache
+          sudo apt-get update
+          sudo apt-get install -y ccache ninja-build gettext python3-venv
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;27.3.13750724" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          df -h / /mnt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/cache/restore@v4
+        with:
+          path: /mnt/ccache
+          key: ccache-android-${{ github.run_id }}
+          restore-keys: ccache-android-
+      - name: Keep one signing key, so updates install over each other
+        run: |
+          mkdir -p ~/.android
+          cp krita/packaging/android/debug.keystore ~/.android/debug.keystore
+      - name: Get Krita's build tools
+        working-directory: krita
+        run: |
+          git clone https://invent.kde.org/packaging/krita-deps-management.git -b $DEPS --depth=1
+          git clone https://invent.kde.org/packaging/krita-ci-utilities.git krita-deps-management/ci-utilities --depth=1
+          python3 -m venv venv --upgrade-deps
+          . venv/bin/activate
+          pip install -r krita-deps-management/requirements.txt
+          python3 -u krita-deps-management/tools/replace-branch-in-seed-file.py krita-deps-management/latest/krita-deps.yml -p -o branch-corrected-deps.yml -d $DEPS
+          python3 -u krita-deps-management/tools/generate-deps-file.py -s branch-corrected-deps.yml -o .kde-ci.yml
+          cat .kde-ci.yml
+      - name: Build
+        working-directory: krita
+        run: |
+          set -o pipefail
+          export KDECI_REPO_METADATA_PATH=$PWD/krita-deps-management/repo-metadata
+          export CMAKE_TOOLCHAIN_FILE=$PWD/krita-deps-management/tools/android-toolchain-krita.cmake
+          . venv/bin/activate && unset VIRTUAL_ENV
+          python3 -u krita-deps-management/ci-utilities/run-ci-build.py --project krita --branch master \
+            --platform Android/$KDECI_ANDROID_ABI/Qt5/Shared --only-build --skip-publishing 2>&1 | tee build-krita.log
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: /mnt/ccache
+          key: ccache-android-${{ github.run_id }}
+      - name: Package
+        working-directory: krita
+        run: |
+          set -o pipefail
+          . venv/bin/activate && unset VIRTUAL_ENV
+          python3 -u build-tools/ci-scripts/build-android-package.py 2>&1 | tee build-apk.log
+          ls -la $KDECI_WORKDIR_PATH/krita/_packaging
+      - uses: actions/upload-artifact@v4
+        with:
+          name: krita-android-arm64
+          path: /mnt/wd/krita/_packaging/*.apk
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: logs
+          path: |
+            krita/*.log
+            /mnt/wd/krita/_build/CMakeCache.txt
