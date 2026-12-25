@@ -31,6 +31,7 @@ class KisDocument;
 class KoDockFactoryBase;
 class QDockWidget;
 class KisView;
+class KisTouchInterface;
 class KisViewManager;
 class KoCanvasController;
 
@@ -141,6 +142,10 @@ public:
      * @return TRUE on success
      */
     bool restoreWorkspace(KoResourceSP res);
+
+    /// The interface for hands and pen around the canvas; exists even while the classic one is in use.
+    KisTouchInterface *touchInterface() const;
+
     bool restoreWorkspaceState(const QByteArray &state);
 
     static void swapWorkspaces(KisMainWindow *a, KisMainWindow *b);

@@ -147,6 +147,7 @@
 #include "KisWindowLayoutManager.h"
 #include <KisUndoActionsUpdateManager.h>
 #include "KisWelcomePageWidget.h"
+#include "touch/KisTouchInterface.h"
 #include "KisRecentDocumentsModelWrapper.h"
 #include <KritaVersionWrapper.h>
 #include "KisCanvasWindow.h"
@@ -312,6 +313,7 @@ public:
 
 
     QStackedWidget *widgetStack {nullptr};
+    KisTouchInterface *touchInterface {nullptr};
 
     QMdiArea *mdiArea {nullptr};
     QMdiSubWindow *activeSubWindow  {nullptr};
@@ -556,7 +558,8 @@ KisMainWindow::KisMainWindow(QUuid uuid)
 
     themeChanged(); // updates icon styles
 
-    setCentralWidget(d->widgetStack);
+    d->touchInterface = new KisTouchInterface(this, d->widgetStack);
+    setCentralWidget(d->touchInterface);
     d->widgetStack->setCurrentIndex(0);
 
     connect(d->mdiArea, SIGNAL(subWindowActivated(QMdiSubWindow*)), this, SLOT(subWindowActivated()));
@@ -567,6 +570,7 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     actionCollection()->addAssociatedWidget(d->canvasWindow);
 
     createActions();
+    d->touchInterface->createActions();
 
     // the welcome screen needs to grab actions...so make sure this line goes after the createAction() so they exist
     d->welcomePage->setMainWindow(this);
@@ -668,6 +672,8 @@ KisMainWindow::KisMainWindow(QUuid uuid)
 
     d->viewManager->updateGUI();
     d->viewManager->updateIcons();
+
+    d->touchInterface->initialize();
 
     QTimer::singleShot(1000, Qt::CoarseTimer, this, SLOT(checkSanity()));
 
@@ -1099,7 +1105,7 @@ void KisMainWindow::customizeTabBar()
 
 bool KisMainWindow::canvasDetached() const
 {
-    return centralWidget() != d->widgetStack;
+    return centralWidget() != d->touchInterface;
 }
 
 void KisMainWindow::setCanvasDetached(bool detach)
@@ -1380,7 +1386,7 @@ QImage KisMainWindow::layoutThumbnail()
                 wRect = wRect.intersected(layoutThumbnail.rect().adjusted(-1, -1, -1, -1));
 
                 gc.setBrush(this->palette().window());
-                if (w == d->widgetStack) {
+                if (w == d->touchInterface) {
                     gc.setBrush(d->mdiArea->background());
                 }
                 gc.setPen(this->palette().windowText().color());
@@ -1788,6 +1794,13 @@ void KisMainWindow::setMainWindowLayoutForCurrentMainWidget(int widgetIndex, boo
             action->setEnabled(widgetIndex);
         }
     }
+
+    d->touchInterface->refresh();
+}
+
+KisTouchInterface *KisMainWindow::touchInterface() const
+{
+    return d->touchInterface;
 }
 
 void KisMainWindow::adjustLayoutForWelcomePage()
@@ -2093,8 +2106,10 @@ bool KisMainWindow::restoreWorkspaceState(const QByteArray &state)
         Q_FOREACH (QDockWidget *dock, dockWidgets()) {
             setDockerTitleBarVisible(dock,showTitlebars || dock->isFloating());
         }
+        d->touchInterface->refresh();
         return false;
     }
+    d->touchInterface->refresh();
     return success;
 }
 

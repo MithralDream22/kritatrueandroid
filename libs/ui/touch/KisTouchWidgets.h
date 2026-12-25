@@ -1,0 +1,193 @@
+/*
+ *  SPDX-FileCopyrightText: 2026 Krita True Android contributors
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#ifndef KIS_TOUCH_WIDGETS_H
+#define KIS_TOUCH_WIDGETS_H
+
+#include <functional>
+
+#include <QFrame>
+#include <QPointer>
+#include <QToolButton>
+#include <QWidget>
+
+#include <kritaui_export.h>
+
+class QBoxLayout;
+class QLabel;
+class QLineEdit;
+class QScrollArea;
+class QTimer;
+class QVBoxLayout;
+
+/**
+ * Building blocks of the touch interface. All colors come from the palette,
+ * so every Krita theme works.
+ */
+namespace KisTouch
+{
+/// Smallest comfortable size of something to touch, in device independent pixels.
+const int targetSize = 48;
+
+/// The style sheet shared by all panels of the touch interface.
+KRITAUI_EXPORT QString styleSheet(const QPalette &palette);
+
+/// A color between two others, @p amount 0 gives @p a.
+KRITAUI_EXPORT QColor mix(const QColor &a, const QColor &b, qreal amount);
+
+/// The accent for things that differ from what is saved.
+KRITAUI_EXPORT QColor changedColor();
+
+/// An icon-only button.
+KRITAUI_EXPORT QToolButton *iconButton(const QString &iconName, const QString &toolTip, QWidget *parent);
+
+/// A button with a text; @p primary ones carry the accent color.
+KRITAUI_EXPORT QToolButton *textButton(const QString &text, QWidget *parent, bool primary = false);
+
+KRITAUI_EXPORT QLabel *heading(const QString &text, QWidget *parent);
+KRITAUI_EXPORT QLabel *note(const QString &text, QWidget *parent);
+
+/// A vertical scroll area that can be dragged with a finger, and its content layout.
+KRITAUI_EXPORT QScrollArea *scrollArea(QWidget *parent, QVBoxLayout **content, bool horizontal = false);
+
+/// Removes and deletes everything in the layout.
+KRITAUI_EXPORT void clearLayout(QLayout *layout);
+}
+
+/**
+ * Calls back when a button is pressed for a moment without moving. The click
+ * that would follow is swallowed.
+ */
+class KRITAUI_EXPORT KisTouchLongPress : public QObject
+{
+    Q_OBJECT
+public:
+    KisTouchLongPress(QAbstractButton *button, std::function<void()> callback);
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
+private:
+    QTimer *m_timer;
+    QPoint m_start;
+    std::function<void()> m_callback;
+};
+
+/**
+ * A wide slider that shows its name and value inside. Dragging anywhere on it
+ * changes the value relative to where it was, so touching it never jumps;
+ * a tap on one spot sets it there.
+ */
+class KRITAUI_EXPORT KisTouchSlider : public QWidget
+{
+    Q_OBJECT
+public:
+    KisTouchSlider(const QString &label, Qt::Orientation orientation, QWidget *parent);
+
+    /// @p exponent above 1 gives small values more room, as brush sizes need.
+    void setRange(qreal minimum, qreal maximum, int decimals, qreal exponent = 1.0);
+    void setSuffix(const QString &suffix);
+    void setValue(qreal value);
+    qreal value() const { return m_value; }
+    void setChanged(bool changed);
+
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+
+Q_SIGNALS:
+    void valueChanged(qreal value);
+    void editingFinished();
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+
+private:
+    qreal positionOf(qreal value) const;
+    qreal valueAt(qreal position) const;
+    qreal positionOf(const QPoint &pos) const;
+    void setFromUser(qreal value);
+    QString valueText() const;
+
+private:
+    QString m_label;
+    QString m_suffix;
+    Qt::Orientation m_orientation;
+    qreal m_minimum {0.0};
+    qreal m_maximum {1.0};
+    qreal m_exponent {1.0};
+    int m_decimals {0};
+    qreal m_value {0.0};
+    bool m_changed {false};
+    bool m_dragging {false};
+    QPoint m_pressPos;
+    qreal m_pressPosition {0.0};
+};
+
+/**
+ * A panel on top of the main window. It is a child widget and not a window of
+ * its own: that keeps the on-screen keyboard and full screen mode of Android
+ * working. Touching outside of the panel closes it.
+ */
+class KRITAUI_EXPORT KisTouchOverlay : public QWidget
+{
+    Q_OBJECT
+public:
+    explicit KisTouchOverlay(QWidget *window);
+
+    /// The panel's frame. Fill it with a layout before showing.
+    QFrame *panel() const { return m_panel; }
+
+    /// Adds a title row with a close button. @return its layout, for more buttons.
+    QBoxLayout *addHeader(QVBoxLayout *layout, const QString &title);
+
+    /// Opens centered and darkens the window. An empty size leaves a margin around the panel.
+    void openCentered(const QSize &size = QSize());
+
+    /// Opens next to @p anchor, on the side of it that has more room.
+    void openNextTo(QWidget *anchor, const QSize &size);
+
+public Q_SLOTS:
+    void closeOverlay();
+
+Q_SIGNALS:
+    void closed();
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+
+private:
+    void open();
+    void placePanel();
+
+private:
+    QFrame *m_panel;
+    QPointer<QWidget> m_anchor;
+    QSize m_size;
+    bool m_dim {false};
+    bool m_pressedOutside {false};
+};
+
+/// Asks for a name, in an overlay.
+KRITAUI_EXPORT void kisTouchAskForText(QWidget *window,
+                                       const QString &title,
+                                       const QString &text,
+                                       const QString &acceptText,
+                                       std::function<void(const QString &)> accepted);
+
+/// Asks before something is lost, in an overlay.
+KRITAUI_EXPORT void kisTouchConfirm(QWidget *window,
+                                    const QString &title,
+                                    const QString &text,
+                                    const QString &acceptText,
+                                    std::function<void()> accepted);
+
+#endif

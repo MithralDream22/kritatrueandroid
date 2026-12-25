@@ -1816,6 +1816,78 @@
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="touch_interface">
+      <icon></icon>
+      <text>&amp;Touch Interface</text>
+      <whatsThis></whatsThis>
+      <toolTip>Touch interface</toolTip>
+      <iconText>Touch interface</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="touch_pens_at_side">
+      <icon></icon>
+      <text>Pens at the &amp;Side</text>
+      <whatsThis></whatsThis>
+      <toolTip>Pens in a strip at the side</toolTip>
+      <iconText>Pens in a strip at the side</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="touch_left_handed">
+      <icon></icon>
+      <text>&amp;Left-Handed Interface</text>
+      <whatsThis></whatsThis>
+      <toolTip>Left-handed interface</toolTip>
+      <iconText>Left-handed interface</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="touch_finder">
+      <icon></icon>
+      <text>&amp;Find Anything...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Find any action, tool, pen or workspace</toolTip>
+      <iconText>Find any action, tool, pen or workspace</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="touch_controller">
+      <icon></icon>
+      <text>&amp;Controller Buttons...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Choose what the buttons of a controller do</toolTip>
+      <iconText>Choose what the buttons of a controller do</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="touch_workspaces">
+      <icon></icon>
+      <text>&amp;Manage Workspaces...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Manage workspaces</toolTip>
+      <iconText>Manage workspaces</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
     <Action name="view_toggledockers">
       <icon></icon>
       <text>&amp;Show Dockers</text>
