@@ -35,6 +35,12 @@ public:
     void setWithHoldActions(bool withHoldActions);
     void focusSearch();
 
+    /// Leaves only the list, for a search field elsewhere.
+    void setSearchOnly();
+    void setSearch(const QString &text);
+    void chooseFirst();
+    void reload();
+
     /// Opens the finder over the window; choosing an entry runs it.
     static void open(KisMainWindow *window);
 
@@ -48,7 +54,6 @@ Q_SIGNALS:
     void entryChosen(const QString &id);
 
 private:
-    void reload();
     void refilter();
 
 private:
@@ -60,6 +65,7 @@ private:
     bool m_withHoldActions;
     QLineEdit *m_search;
     QWidget *m_categories;
+    QWidget *m_categoryArea;
     QHBoxLayout *m_categoryLayout;
     QListView *m_list;
     QLabel *m_empty;

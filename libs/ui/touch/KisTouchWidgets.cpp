@@ -7,7 +7,10 @@
 
 #include <cmath>
 
+#include <QAbstractSpinBox>
 #include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -15,6 +18,8 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPushButton>
+#include <QRadioButton>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QTimer>
@@ -78,6 +83,10 @@ QString styleSheet(const QPalette &palette)
         " padding: 0 12px; min-height: 42px; }"
         "QLineEdit:focus { border: 1px solid %accent; }"
         "QListView { background: transparent; border: none; outline: none; }"
+        "QScrollBar:vertical { background: transparent; width: 8px; margin: 0; }"
+        "QScrollBar::handle:vertical { background: %faint; border-radius: 2px; min-height: 40px; margin: 0 2px; }"
+        "QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }"
+        "QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }"
         "QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: none; }");
 
     const int headingSize = qRound(QFontInfo(qApp->font()).pixelSize() * 1.25);
@@ -161,6 +170,26 @@ QScrollArea *scrollArea(QWidget *parent, QVBoxLayout **content, bool horizontal)
     return area;
 }
 
+void setFingerSized(QWidget *root, bool fingerSized, bool withToolButtons)
+{
+    const char before[] = "touchHeightBefore";
+    Q_FOREACH (QWidget *widget, root->findChildren<QWidget *>()) {
+        const bool isBox = qobject_cast<QComboBox *>(widget) || qobject_cast<QAbstractSpinBox *>(widget)
+            || qobject_cast<QPushButton *>(widget) || qobject_cast<QCheckBox *>(widget)
+            || qobject_cast<QRadioButton *>(widget);
+        const bool isButton = withToolButtons && qobject_cast<QToolButton *>(widget)
+            && !qobject_cast<QAbstractSpinBox *>(widget->parentWidget());
+        const QVariant saved = widget->property(before);
+        if (fingerSized && !saved.isValid() && (isBox || isButton) && widget->maximumHeight() > 36) {
+            widget->setProperty(before, widget->minimumHeight());
+            widget->setMinimumHeight(36);
+        } else if (!fingerSized && saved.isValid()) {
+            widget->setMinimumHeight(saved.toInt());
+            widget->setProperty(before, QVariant());
+        }
+    }
+}
+
 void clearLayout(QLayout *layout)
 {
     while (QLayoutItem *item = layout->takeAt(0)) {
@@ -210,6 +239,171 @@ bool KisTouchLongPress::eventFilter(QObject *watched, QEvent *event)
         m_timer->stop();
     }
     return QObject::eventFilter(watched, event);
+}
+
+// ---- KisTouchRow
+
+KisTouchRow::KisTouchRow(const QString &text, QWidget *parent)
+    : QAbstractButton(parent)
+{
+    setText(text);
+    setAccessibleName(text);
+    setFocusPolicy(Qt::NoFocus);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+void KisTouchRow::setDetail(const QString &detail)
+{
+    m_detail = detail;
+    update();
+}
+
+void KisTouchRow::setNote(const QString &note)
+{
+    m_note = note;
+    updateGeometry();
+    update();
+}
+
+void KisTouchRow::setPicture(const QImage &picture, const QSize &size)
+{
+    m_picture = picture;
+    m_pictureSize = size;
+    updateGeometry();
+    update();
+}
+
+void KisTouchRow::setChanged(bool changed)
+{
+    if (m_changed != changed) {
+        m_changed = changed;
+        update();
+    }
+}
+
+void KisTouchRow::setIndent(int indent)
+{
+    m_indent = indent;
+    update();
+}
+
+QSize KisTouchRow::sizeHint() const
+{
+    const int lines = fontMetrics().height() * (m_note.isEmpty() ? 1 : 2) + 12;
+    return QSize(220, qMax(qMax(lines, KisTouch::targetSize), m_pictureSize.height() + 8));
+}
+
+QSize KisTouchRow::minimumSizeHint() const
+{
+    return QSize(120, sizeHint().height());
+}
+
+void KisTouchRow::paintEvent(QPaintEvent *)
+{
+    QPainter painter(this);
+    painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+    const QColor window = palette().color(QPalette::Window);
+    const bool active = isChecked() || isDown();
+    QColor text = palette().color(active ? QPalette::HighlightedText : QPalette::WindowText);
+    if (!isEnabled()) {
+        text = KisTouch::mix(window, text, 0.4);
+    }
+    const QColor dim = active ? text : KisTouch::mix(window, text, 0.65);
+    const QRect area = rect().adjusted(m_indent, 1, 0, -1);
+    if (active || (isEnabled() && underMouse())) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(active ? palette().color(QPalette::Highlight) : KisTouch::mix(window, text, 0.08));
+        painter.drawRoundedRect(area, 10, 10);
+    }
+
+    QRect inner = area.adjusted(12, 0, -12, 0);
+    if (!m_picture.isNull()) {
+        const QRect pictureRect(QPoint(area.left() + 6, area.center().y() - m_pictureSize.height() / 2), m_pictureSize);
+        QPainterPath clip;
+        clip.addRoundedRect(pictureRect, 8, 8);
+        painter.save();
+        painter.setClipPath(clip);
+        painter.fillRect(pictureRect, Qt::white);
+        painter.drawImage(pictureRect, m_picture);
+        painter.restore();
+        if (m_changed) {
+            painter.setPen(QPen(window, 1.5));
+            painter.setBrush(KisTouch::changedColor());
+            painter.drawEllipse(QPointF(pictureRect.right() - 1, pictureRect.top() + 3), 5.5, 5.5);
+        }
+        inner.setLeft(pictureRect.right() + 12);
+    } else if (!icon().isNull()) {
+        const QRect iconRect(inner.left(), inner.center().y() - 10, 22, 22);
+        icon().paint(&painter, iconRect, Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
+        inner.setLeft(iconRect.right() + 12);
+    }
+
+    painter.setPen(dim);
+    painter.drawText(inner, Qt::AlignRight | Qt::AlignVCenter, m_detail);
+    if (!m_detail.isEmpty()) {
+        inner.setRight(inner.right() - painter.fontMetrics().horizontalAdvance(m_detail) - 10);
+    }
+    painter.setPen(text);
+    const QString shown = painter.fontMetrics().elidedText(this->text(), Qt::ElideRight, inner.width());
+    if (m_note.isEmpty()) {
+        painter.drawText(inner, Qt::AlignLeft | Qt::AlignVCenter, shown);
+        return;
+    }
+    const int line = painter.fontMetrics().height();
+    const int top = inner.center().y() - line;
+    painter.drawText(QRect(inner.left(), top, inner.width(), line), Qt::AlignLeft | Qt::AlignVCenter, shown);
+    painter.setPen(dim);
+    painter.drawText(QRect(inner.left(), top + line, inner.width(), line), Qt::AlignLeft | Qt::AlignVCenter,
+                     painter.fontMetrics().elidedText(m_note, Qt::ElideRight, inner.width()));
+}
+
+// ---- KisTouchTile
+
+KisTouchTile::KisTouchTile(const QIcon &icon, const QString &text, QWidget *parent)
+    : QAbstractButton(parent)
+{
+    setIcon(icon);
+    setText(text);
+    setToolTip(text);
+    setAccessibleName(text);
+    setFocusPolicy(Qt::NoFocus);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+QSize KisTouchTile::sizeHint() const
+{
+    return QSize(90, 44 + 2 * QFontMetrics(font()).height());
+}
+
+QSize KisTouchTile::minimumSizeHint() const
+{
+    return QSize(60, sizeHint().height());
+}
+
+void KisTouchTile::paintEvent(QPaintEvent *)
+{
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const QColor window = palette().color(QPalette::Window);
+    const bool active = isChecked() || isDown();
+    const QColor text = palette().color(active ? QPalette::HighlightedText : QPalette::WindowText);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(active ? palette().color(QPalette::Highlight) : KisTouch::mix(window, text, underMouse() ? 0.14 : 0.07));
+    painter.drawRoundedRect(rect(), 10, 10);
+    icon().paint(&painter, QRect(width() / 2 - 13, 9, 26, 26));
+
+    QFont small = font();
+    small.setPointSizeF(font().pointSizeF() * 0.88);
+    painter.setFont(small);
+    painter.setPen(text);
+    const QRect area(3, 38, width() - 6, height() - 40);
+    const int flags = Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextWordWrap;
+    QString shown = this->text();
+    // Long names lose their end, not their first line
+    while (shown.size() > 4 && !area.contains(painter.boundingRect(area, flags, shown))) {
+        shown = shown.left(shown.size() - 2).trimmed() + QChar(0x2026);
+    }
+    painter.drawText(area, flags, shown);
 }
 
 // ---- KisTouchSlider

@@ -1828,16 +1828,88 @@
       <isCheckable>true</isCheckable>
       <statusTip></statusTip>
     </Action>
-    <Action name="touch_pens_at_side">
+    <Action name="touch_pen_tray">
       <icon></icon>
-      <text>Pens at the &amp;Side</text>
+      <text>Pens Also at the &amp;Bottom</text>
       <whatsThis></whatsThis>
-      <toolTip>Pens in a strip at the side</toolTip>
-      <iconText>Pens in a strip at the side</iconText>
+      <toolTip>Pens also at the bottom of the canvas</toolTip>
+      <iconText>Pens also at the bottom of the canvas</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut></shortcut>
       <isCheckable>true</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="touch_thin_grips">
+      <icon></icon>
+      <text>Thin &amp;Grips Instead of Icon Strips</text>
+      <whatsThis></whatsThis>
+      <toolTip>Thin grips instead of icon strips when the side bars are closed</toolTip>
+      <iconText>Thin grips instead of icon strips when the side bars are closed</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="touch_side_bars">
+      <icon></icon>
+      <text>&amp;Show or Hide the Side Bars</text>
+      <whatsThis></whatsThis>
+      <toolTip>Slide the side bars in or out</toolTip>
+      <iconText>Slide the side bars in or out</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="touch_panels">
+      <icon></icon>
+      <text>&amp;Panels in the Side Bars...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Choose the panels in the side bars</toolTip>
+      <iconText>Choose the panels in the side bars</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="touch_menu">
+      <icon></icon>
+      <text>Side Bar with the &amp;Menu</text>
+      <whatsThis></whatsThis>
+      <toolTip>Open the menu in the side bar</toolTip>
+      <iconText>Open the menu in the side bar</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="touch_tools">
+      <icon></icon>
+      <text>Side Bar with the &amp;Tools</text>
+      <whatsThis></whatsThis>
+      <toolTip>Open the tools in the side bar</toolTip>
+      <iconText>Open the tools in the side bar</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="touch_pens">
+      <icon></icon>
+      <text>Side Bar with My &amp;Pens</text>
+      <whatsThis></whatsThis>
+      <toolTip>Open the pens in the side bar</toolTip>
+      <iconText>Open the pens in the side bar</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>
     <Action name="touch_left_handed">

@@ -148,6 +148,7 @@
 #include <KisUndoActionsUpdateManager.h>
 #include "KisWelcomePageWidget.h"
 #include "touch/KisTouchInterface.h"
+#include "touch/KisTouchSideBars.h"
 #include "KisRecentDocumentsModelWrapper.h"
 #include <KritaVersionWrapper.h>
 #include "KisCanvasWindow.h"
@@ -1394,6 +1395,14 @@ QImage KisMainWindow::layoutThumbnail()
             }
         }
     }
+    if (d->touchInterface->isActive()) {
+        Q_FOREACH (const QRect &part, d->touchInterface->sideBars()->shownParts()) {
+            gc.setBrush(this->palette().window());
+            const QRectF shown = part.translated(d->touchInterface->pos());
+            gc.drawRect(QRectF(shown.topLeft() * scale, shown.size() * scale).toRect()
+                            .intersected(layoutThumbnail.rect().adjusted(-1, -1, -1, -1)));
+        }
+    }
     gc.end();
     return layoutThumbnail;
 }
@@ -2086,6 +2095,11 @@ void KisMainWindow::saveWindowState(bool restoreNormalState)
 
 bool KisMainWindow::restoreWorkspaceState(const QByteArray &state)
 {
+    if (d->touchInterface->isActive()) {
+        // The dockers are in its side bars
+        d->touchInterface->setClassicState(state);
+        return true;
+    }
     QByteArray oldState = saveState();
     const bool showTitlebars = KisConfig(true).showDockerTitleBars();
 
@@ -2193,7 +2207,8 @@ bool KisMainWindow::restoreWorkspace(KoResourceSP res)
 {
     KisWorkspaceResourceSP workspace = res.dynamicCast<KisWorkspaceResource>();
 
-    bool success = restoreWorkspaceState(workspace->dockerState());
+    // The touch interface takes what it needs from the workspace further down
+    bool success = d->touchInterface->isActive() || restoreWorkspaceState(workspace->dockerState());
 
     const bool showTitlebars = KisConfig(true).showDockerTitleBars();
     Q_FOREACH (QDockWidget *dock, dockWidgets()) {
@@ -2823,7 +2838,6 @@ void KisMainWindow::updateWindowMenu()
     workspaceMenu->clear();
     KisResourceModel resourceModel(ResourceType::Workspaces);
     KisResourceIterator resourceIterator(&resourceModel);
-    KisMainWindow *m_this = this;
 
     while (resourceIterator.hasNext()) {
         KisResourceItemSP resource = resourceIterator.next();
@@ -2859,7 +2873,7 @@ void KisMainWindow::updateWindowMenu()
         }
 
         KisWorkspaceResourceSP workspace(new KisWorkspaceResource(""));
-        workspace->setDockerState(m_this->saveState());
+        workspace->setDockerState(d->touchInterface->classicState());
         workspace->setImage(layoutThumbnail());
         workspace->setValid(true);
 

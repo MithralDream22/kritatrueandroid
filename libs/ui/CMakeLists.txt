@@ -376,9 +376,12 @@ set(kritaui_LIB_SRCS
     touch/KisPenLibrary.cpp
     touch/KisPenStore.cpp
     touch/KisPenTray.cpp
+    touch/KisPensPanel.cpp
+    touch/KisSideBarEditor.cpp
     touch/KisSettingsView.cpp
     touch/KisTouchInterface.cpp
-    touch/KisTouchToolRail.cpp
+    touch/KisTouchPanels.cpp
+    touch/KisTouchSideBars.cpp
     touch/KisTouchWidgets.cpp
     touch/KisWorkspacePanel.cpp
     input/kis_change_primary_setting_action.cpp

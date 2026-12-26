@@ -1,0 +1,82 @@
+<!--
+  SPDX-FileCopyrightText: 2026 Krita True Android contributors
+  SPDX-License-Identifier: CC0-1.0
+-->
+<RCC>
+    <qresource prefix="/">
+        <file>dark_touch-menu.svg</file>
+        <file>dark_touch-layers.svg</file>
+        <file>dark_touch-full.svg</file>
+        <file>dark_touch-grid.svg</file>
+        <file>dark_touch-plus.svg</file>
+        <file>dark_touch-up.svg</file>
+        <file>dark_touch-right.svg</file>
+        <file>dark_touch-left.svg</file>
+        <file>dark_touch-close.svg</file>
+        <file>dark_touch-settings.svg</file>
+        <file>dark_touch-pin.svg</file>
+        <file>dark_touch-pad.svg</file>
+        <file>dark_touch-save.svg</file>
+        <file>dark_touch-undo.svg</file>
+        <file>dark_touch-redo.svg</file>
+        <file>dark_touch-brush.svg</file>
+        <file>dark_touch-tune.svg</file>
+        <file>dark_touch-map.svg</file>
+        <file>dark_touch-clock.svg</file>
+        <file>dark_touch-image.svg</file>
+        <file>dark_touch-split.svg</file>
+        <file>dark_touch-panel.svg</file>
+        <file>dark_touch-arrange.svg</file>
+        <file>dark_touch-drop.svg</file>
+        <file>dark_touch-pen.svg</file>
+        <file>dark_touch-chart.svg</file>
+        <file>dark_touch-film.svg</file>
+        <file>dark_touch-text.svg</file>
+        <file>light_touch-menu.svg</file>
+        <file>light_touch-layers.svg</file>
+        <file>light_touch-full.svg</file>
+        <file>light_touch-grid.svg</file>
+        <file>light_touch-plus.svg</file>
+        <file>light_touch-up.svg</file>
+        <file>light_touch-right.svg</file>
+        <file>light_touch-left.svg</file>
+        <file>light_touch-close.svg</file>
+        <file>light_touch-settings.svg</file>
+        <file>light_touch-pin.svg</file>
+        <file>light_touch-pad.svg</file>
+        <file>light_touch-save.svg</file>
+        <file>light_touch-undo.svg</file>
+        <file>light_touch-redo.svg</file>
+        <file>light_touch-brush.svg</file>
+        <file>light_touch-tune.svg</file>
+        <file>light_touch-map.svg</file>
+        <file>light_touch-clock.svg</file>
+        <file>light_touch-image.svg</file>
+        <file>light_touch-split.svg</file>
+        <file>light_touch-panel.svg</file>
+        <file>light_touch-arrange.svg</file>
+        <file>light_touch-drop.svg</file>
+        <file>light_touch-pen.svg</file>
+        <file>light_touch-chart.svg</file>
+        <file>light_touch-film.svg</file>
+        <file>light_touch-text.svg</file>
+        <file>dark_touch-search.svg</file>
+        <file>dark_touch-changed.svg</file>
+        <file>dark_touch-star.svg</file>
+        <file>dark_touch-hand.svg</file>
+        <file>dark_touch-radial.svg</file>
+        <file>dark_touch-target.svg</file>
+        <file>dark_touch-file.svg</file>
+        <file>dark_touch-gauge.svg</file>
+        <file>dark_touch-plug.svg</file>
+        <file>light_touch-search.svg</file>
+        <file>light_touch-changed.svg</file>
+        <file>light_touch-star.svg</file>
+        <file>light_touch-hand.svg</file>
+        <file>light_touch-radial.svg</file>
+        <file>light_touch-target.svg</file>
+        <file>light_touch-file.svg</file>
+        <file>light_touch-gauge.svg</file>
+        <file>light_touch-plug.svg</file>
+    </qresource>
+</RCC>

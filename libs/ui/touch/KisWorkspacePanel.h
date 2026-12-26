@@ -15,8 +15,8 @@ class QVBoxLayout;
 class KisMainWindow;
 
 /**
- * The saved workspaces: a short list for switching between them, and the same
- * list with everything needed to look after them.
+ * The saved workspaces: a short list for switching between them in a side bar,
+ * and the same list with everything needed to look after them.
  */
 class KRITAUI_EXPORT KisWorkspacePanel : public QWidget
 {
@@ -24,7 +24,6 @@ class KRITAUI_EXPORT KisWorkspacePanel : public QWidget
 public:
     KisWorkspacePanel(KisMainWindow *window, bool managing, QWidget *parent);
 
-    static void openQuickList(KisMainWindow *window, QWidget *anchor);
     static void openManager(KisMainWindow *window);
 
     /// Name of the workspace that was switched to last.

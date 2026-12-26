@@ -396,7 +396,10 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Action name="lock_toolbars"/>
       <Separator/>
       <Action name="touch_interface"/>
-      <Action name="touch_pens_at_side"/>
+      <Action name="touch_side_bars"/>
+      <Action name="touch_panels"/>
+      <Action name="touch_pen_tray"/>
+      <Action name="touch_thin_grips"/>
       <Action name="touch_left_handed"/>
       <Action name="touch_controller"/>
       <Action name="touch_workspaces"/>

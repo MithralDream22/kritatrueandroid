@@ -8,7 +8,9 @@
 
 #include <functional>
 
+#include <QAbstractButton>
 #include <QFrame>
+#include <QIcon>
 #include <QPointer>
 #include <QToolButton>
 #include <QWidget>
@@ -55,6 +57,9 @@ KRITAUI_EXPORT QLabel *note(const QString &text, QWidget *parent);
 /// A vertical scroll area that can be dragged with a finger, and its content layout.
 KRITAUI_EXPORT QScrollArea *scrollArea(QWidget *parent, QVBoxLayout **content, bool horizontal = false);
 
+/// Makes Krita's own controls in @p root high enough for a finger, or as they were.
+KRITAUI_EXPORT void setFingerSized(QWidget *root, bool fingerSized, bool withToolButtons);
+
 /// Removes and deletes everything in the layout.
 KRITAUI_EXPORT void clearLayout(QLayout *layout);
 }
@@ -74,6 +79,53 @@ private:
     QTimer *m_timer;
     QPoint m_start;
     std::function<void()> m_callback;
+};
+
+/**
+ * One line of a list: a picture, a name, a note under it and something short
+ * at the end of the line.
+ */
+class KRITAUI_EXPORT KisTouchRow : public QAbstractButton
+{
+    Q_OBJECT
+public:
+    KisTouchRow(const QString &text, QWidget *parent);
+
+    void setDetail(const QString &detail);
+    void setNote(const QString &note);
+    /// A picture on white paper, as brush presets have.
+    void setPicture(const QImage &picture, const QSize &size);
+    /// The dot that marks changes that aren't saved.
+    void setChanged(bool changed);
+    void setIndent(int indent);
+
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+
+private:
+    QString m_detail;
+    QString m_note;
+    QImage m_picture;
+    QSize m_pictureSize;
+    int m_indent {0};
+    bool m_changed {false};
+};
+
+/// A picture with its name in up to two lines below, for grids.
+class KRITAUI_EXPORT KisTouchTile : public QAbstractButton
+{
+    Q_OBJECT
+public:
+    KisTouchTile(const QIcon &icon, const QString &text, QWidget *parent);
+
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
 };
 
 /**

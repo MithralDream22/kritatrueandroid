@@ -13,16 +13,17 @@
 #include <kis_types.h>
 #include <kritaui_export.h>
 
-class QBoxLayout;
-class QToolButton;
+class QHBoxLayout;
 class KisMainWindow;
 class KisPenButton;
 class KisSignalCompressor;
 
 /**
- * The user's pens, as a tray along the bottom or as a strip at the side.
- * Touching a pen takes it, touching it again opens its settings, holding it
- * down offers to arrange the tray.
+ * The user's pens in a small panel over the bottom of the canvas, for those
+ * who want them there besides the side bar. Touching a pen takes it, touching
+ * it again asks for its settings, holding it down offers to arrange the pens.
+ *
+ * Everything else that can be done with pens is here, too, as functions.
  */
 class KRITAUI_EXPORT KisPenTray : public QWidget
 {
@@ -31,9 +32,11 @@ public:
     KisPenTray(KisMainWindow *window, QWidget *parent);
     ~KisPenTray() override;
 
-    void setOrientation(Qt::Orientation orientation);
-    Qt::Orientation orientation() const { return m_orientation; }
+    /// The size it wants if there is no more than @p width.
+    QSize sizeFor(int width) const;
 
+    /// The user's own pens, or the ones of the radial menu until there are any.
+    static QStringList shownPens(KisMainWindow *window);
     static void selectPen(KisMainWindow *window, const QString &name);
 
     /// Asks for a name and saves the current settings as a new variant of the current pen.
@@ -41,12 +44,16 @@ public:
     static void saveCurrentPen(KisMainWindow *window);
     static void undoChanges(KisMainWindow *window);
 
-public Q_SLOTS:
-    void openPenSettings();
-    void openPenLibrary();
+    /// Offers to move, join and remove a pen of the user's.
+    static void openPenMenu(KisMainWindow *window, const QString &pen, bool horizontal, QWidget *anchor);
 
 Q_SIGNALS:
-    void sigMoveRequested();
+    void sigSettingsWanted();
+    void sigSizeChanged();
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
 
 private Q_SLOTS:
     void rebuild();
@@ -54,19 +61,9 @@ private Q_SLOTS:
     void slotPresetChanged();
 
 private:
-    void openPenMenu(const QString &pen, QWidget *anchor);
-    KisPaintOpPresetSP currentPreset() const;
-
-private:
     KisMainWindow *m_window;
-    Qt::Orientation m_orientation {Qt::Horizontal};
-    QBoxLayout *m_layout;
+    QHBoxLayout *m_pens;
     QList<KisPenButton *> m_buttons;
-    QList<QToolButton *> m_variantButtons;
-    QToolButton *m_undoButton {nullptr};
-    QToolButton *m_saveButton {nullptr};
-    QToolButton *m_settingsButton {nullptr};
-    QString m_shownPen;
     KisSignalCompressor *m_rebuildCompressor;
     KisSignalAutoConnectionsStore m_presetConnections;
 };

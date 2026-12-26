@@ -18,11 +18,11 @@ class QLabel;
 class QToolButton;
 class QVBoxLayout;
 class KisMainWindow;
+class KisPresetLivePreviewView;
 
 /**
- * The settings of the current pen that are changed all the time, together
- * with its variants and what to do with the changes. Everything else is one
- * touch away in the brush editor.
+ * The settings of the current pen that are changed all the time, with a line
+ * drawn by it. Everything else is one touch away in the brush editor.
  */
 class KRITAUI_EXPORT KisPenCard : public QWidget
 {
@@ -30,10 +30,13 @@ class KRITAUI_EXPORT KisPenCard : public QWidget
 public:
     KisPenCard(KisMainWindow *window, QWidget *parent);
 
-    static void open(KisMainWindow *window, QWidget *anchor);
+    ~KisPenCard() override;
 
 Q_SIGNALS:
     void closeRequested();
+
+protected:
+    void showEvent(QShowEvent *event) override;
 
 private:
     void rebuild();
@@ -44,8 +47,8 @@ private:
     KisMainWindow *m_window;
     QVBoxLayout *m_layout;
     QLabel *m_state {nullptr};
-    QToolButton *m_undoButton {nullptr};
-    QToolButton *m_saveButton {nullptr};
+    KisPresetLivePreviewView *m_preview;
+    QWidget *m_content {nullptr};
     KisPaintOpPresetSP m_preset;
     QList<KisUniformPaintOpPropertySP> m_properties;
     KisSignalAutoConnectionsStore m_connections;

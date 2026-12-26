@@ -83,19 +83,9 @@ KisWorkspacePanel::KisWorkspacePanel(KisMainWindow *window, bool managing, QWidg
 {
     m_layout->setContentsMargins(0, 0, 0, 0);
     m_layout->setSpacing(10);
+    connect(window->touchInterface(), &KisTouchInterface::sigWorkspaceChanged, this, &KisWorkspacePanel::rebuild,
+            Qt::QueuedConnection);
     rebuild();
-}
-
-void KisWorkspacePanel::openQuickList(KisMainWindow *window, QWidget *anchor)
-{
-    KisTouchOverlay *overlay = new KisTouchOverlay(window);
-    QVBoxLayout *layout = new QVBoxLayout(overlay->panel());
-    layout->setContentsMargins(16, 14, 16, 16);
-    KisWorkspacePanel *panel = new KisWorkspacePanel(window, false, overlay->panel());
-    layout->addWidget(panel);
-    connect(panel, &KisWorkspacePanel::closeRequested, overlay, &KisTouchOverlay::closeOverlay);
-    const int rows = qMax(1, savedWorkspaces().size() - hiddenWorkspaces().size());
-    overlay->openNextTo(anchor, QSize(400, qBound(300, 190 + rows * 58, 620)));
 }
 
 void KisWorkspacePanel::openManager(KisMainWindow *window)
@@ -142,7 +132,7 @@ void KisWorkspacePanel::save(KisMainWindow *window, const QString &name)
         workspace->setFilename(fileName.replace(QLatin1Char(' '), QLatin1Char('_')).replace(QLatin1Char('/'), QLatin1Char('_'))
                                + workspace->defaultFileExtension());
     }
-    workspace->setDockerState(window->saveState());
+    workspace->setDockerState(window->touchInterface()->classicState());
     workspace->setImage(window->layoutThumbnail());
     window->viewManager()->canvasResourceProvider()->notifySavingWorkspace(workspace);
 
@@ -160,19 +150,6 @@ void KisWorkspacePanel::rebuild()
     KisTouch::clearLayout(m_layout);
     const QString current = currentName();
 
-    if (!m_managing) {
-        QHBoxLayout *header = new QHBoxLayout;
-        header->addWidget(KisTouch::heading(i18n("Workspaces"), this), 1);
-        QToolButton *manage = KisTouch::textButton(i18n("Manage..."), this);
-        connect(manage, &QToolButton::clicked, this, [this]() {
-            KisMainWindow *window = m_window;
-            Q_EMIT closeRequested();
-            openManager(window);
-        });
-        header->addWidget(manage);
-        m_layout->addLayout(header);
-    }
-
     QVBoxLayout *rows = nullptr;
     QScrollArea *area = KisTouch::scrollArea(this, &rows);
     m_layout->addWidget(area, 1);
@@ -185,7 +162,7 @@ void KisWorkspacePanel::rebuild()
     rows->addStretch();
 
     if (m_managing) {
-        m_layout->addWidget(KisTouch::note(i18n("A workspace always remembers the panels. When you save one, also keep"), this));
+        m_layout->addWidget(KisTouch::note(i18n("A workspace always remembers the side bars. When you save one, also keep"), this));
         QHBoxLayout *parts = new QHBoxLayout;
         parts->setSpacing(6);
         KisTouchInterface *touch = m_window->touchInterface();
@@ -215,12 +192,11 @@ void KisWorkspacePanel::rebuild()
     QHBoxLayout *actions = new QHBoxLayout;
     actions->setSpacing(6);
     if (!current.isEmpty()) {
-        QToolButton *update = KisTouch::textButton(i18n("Update \"%1\"", displayName(current)), this);
+        QToolButton *update = KisTouch::textButton(m_managing ? i18n("Update \"%1\"", displayName(current)) : i18n("Update this one"), this);
         update->setToolTip(i18n("Save the window as it is now into this workspace"));
         update->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
         connect(update, &QToolButton::clicked, this, [this, current]() {
             save(m_window, current);
-            m_managing ? rebuild() : closeRequested();
         });
         actions->addWidget(update, 1);
     }
@@ -228,16 +204,18 @@ void KisWorkspacePanel::rebuild()
     add->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     connect(add, &QToolButton::clicked, this, [this]() {
         KisMainWindow *window = m_window;
-        QPointer<KisWorkspacePanel> self(this);
         kisTouchAskForText(window, i18n("Save as a new workspace"), QString(), i18n("Save"), [=](const QString &name) {
             save(window, name);
-            if (self) {
-                self->m_managing ? self->rebuild() : self->closeRequested();
-            }
         });
     });
     actions->addWidget(add, 1);
     m_layout->addLayout(actions);
+    if (!m_managing) {
+        QToolButton *manage = KisTouch::textButton(i18n("Manage workspaces"), this);
+        manage->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        connect(manage, &QToolButton::clicked, this, [this]() { openManager(m_window); });
+        m_layout->addWidget(manage);
+    }
 }
 
 void KisWorkspacePanel::addRow(QVBoxLayout *layout, KoResourceSP workspace)

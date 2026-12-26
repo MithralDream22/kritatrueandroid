@@ -6,16 +6,17 @@
 #include "KisPenTray.h"
 
 #include <QAbstractButton>
-#include <QBoxLayout>
+#include <QHBoxLayout>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QScrollArea>
-#include <QToolButton>
 
 #include <klocalizedstring.h>
 
 #include <KisKineticScroller.h>
+#include <KisPaintOpPresetUpdateProxy.h>
 #include <KisResourceUserOperations.h>
 #include <KoResourceServer.h>
 #include <brushengine/kis_paintop_preset.h>
@@ -23,8 +24,6 @@
 
 #include "KisActionCatalog.h"
 #include "KisMainWindow.h"
-#include "KisPenCard.h"
-#include "KisPenLibrary.h"
 #include "KisPenStore.h"
 #include "KisResourceServerProvider.h"
 #include "KisTouchWidgets.h"
@@ -37,14 +36,13 @@
 class KisPenButton : public QAbstractButton
 {
 public:
-    KisPenButton(const QString &pen, bool showName, QWidget *parent)
+    KisPenButton(const QString &pen, QWidget *parent)
         : QAbstractButton(parent)
         , m_pen(pen)
-        , m_showName(showName)
     {
         setCheckable(true);
         setFocusPolicy(Qt::NoFocus);
-        setFixedSize(showName ? QSize(92, 74) : QSize(68, 62));
+        setFixedSize(76, 74);
         refresh();
     }
 
@@ -95,7 +93,7 @@ protected:
             text = palette().color(QPalette::HighlightedText);
         }
 
-        const int side = m_showName ? 48 : 52;
+        const int side = 48;
         const QRectF imageRect((width() - side) / 2.0, 5, side, side);
         QPainterPath clip;
         clip.addRoundedRect(imageRect, 8, 8);
@@ -118,7 +116,7 @@ protected:
             painter.setBrush(KisTouch::changedColor());
             painter.drawEllipse(QPointF(imageRect.right() - 1, imageRect.top() + 2), 5.5, 5.5);
         }
-        if (m_showName) {
+        {
             QFont small = font();
             small.setPointSizeF(font().pointSizeF() * 0.8);
             painter.setFont(small);
@@ -134,39 +132,31 @@ private:
     QString m_name;
     QImage m_image;
     int m_variantCount {1};
-    bool m_showName;
     bool m_changed {false};
 };
 
-namespace
+KisPenTray::KisPenTray(KisMainWindow *window, QWidget *parent)
+    : QWidget(parent)
+    , m_window(window)
+    , m_rebuildCompressor(new KisSignalCompressor(50, KisSignalCompressor::POSTPONE, this))
 {
-/// A row or column of buttons that scrolls when it gets too long.
-QScrollArea *buttonStrip(Qt::Orientation orientation, QBoxLayout **content, QWidget *parent)
-{
-    QScrollArea *area = new QScrollArea(parent);
+    setCursor(Qt::ArrowCursor);
+    QHBoxLayout *layout = new QHBoxLayout(this);
+    layout->setContentsMargins(6, 6, 6, 6);
+    // Scrolls when there are more pens than room
+    QScrollArea *area = new QScrollArea(this);
     area->setFrameShape(QFrame::NoFrame);
     area->setWidgetResizable(true);
     area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     area->setFocusPolicy(Qt::NoFocus);
-    QWidget *widget = new QWidget(area);
-    *content = new QBoxLayout(orientation == Qt::Horizontal ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom, widget);
-    (*content)->setContentsMargins(0, 0, 0, 0);
-    (*content)->setSpacing(4);
-    area->setWidget(widget);
+    QWidget *content = new QWidget(area);
+    m_pens = new QHBoxLayout(content);
+    m_pens->setContentsMargins(0, 0, 0, 0);
+    m_pens->setSpacing(2);
+    area->setWidget(content);
     KisKineticScroller::createPreconfiguredScroller(area);
-    return area;
-}
-}
-
-KisPenTray::KisPenTray(KisMainWindow *window, QWidget *parent)
-    : QWidget(parent)
-    , m_window(window)
-    , m_layout(new QBoxLayout(QBoxLayout::TopToBottom, this))
-    , m_rebuildCompressor(new KisSignalCompressor(50, KisSignalCompressor::POSTPONE, this))
-{
-    setObjectName("touchBar");
-    setAttribute(Qt::WA_StyledBackground);
+    layout->addWidget(area);
 
     connect(m_rebuildCompressor, SIGNAL(timeout()), SLOT(rebuild()));
     connect(KisPenStore::instance(), SIGNAL(sigChanged()), m_rebuildCompressor, SLOT(start()));
@@ -179,164 +169,85 @@ KisPenTray::~KisPenTray()
 {
 }
 
-KisPaintOpPresetSP KisPenTray::currentPreset() const
+QStringList KisPenTray::shownPens(KisMainWindow *window)
 {
-    return m_window->viewManager()->canvasResourceProvider()->currentPreset();
+    QStringList names = KisPenStore::instance()->pens();
+    if (names.isEmpty() && window->viewManager()->paintOpBox()) {
+        // Until the user picks their own pens, show the ones of the radial menu.
+        names = window->viewManager()->paintOpBox()->favoriteResourcesManager()->favoritePresetNamesList().toList();
+    }
+    return names;
 }
 
-void KisPenTray::setOrientation(Qt::Orientation orientation)
+QSize KisPenTray::sizeFor(int width) const
 {
-    if (m_orientation != orientation) {
-        m_orientation = orientation;
-        rebuild();
-    }
+    const int wanted = 12 + m_buttons.size() * 76 + qMax(0, m_buttons.size() - 1) * m_pens->spacing();
+    return QSize(qMin(width, wanted), 86);
 }
 
 void KisPenTray::rebuild()
 {
-    KisPenStore *store = KisPenStore::instance();
-    const bool horizontal = m_orientation == Qt::Horizontal;
-
-    KisTouch::clearLayout(m_layout);
+    KisTouch::clearLayout(m_pens);
     m_buttons.clear();
-    m_variantButtons.clear();
-    m_undoButton = m_saveButton = m_settingsButton = nullptr;
-
-    m_layout->setContentsMargins(horizontal ? QMargins(10, 6, 10, 6) : QMargins(6, 8, 6, 8));
-    m_layout->setSpacing(6);
-
-    KisPaintOpPresetSP preset = currentPreset();
-    const QString current = preset ? preset->name() : QString();
-    m_shownPen = store->penOf(current);
-
-    if (horizontal) {
-        setMinimumWidth(0);
-        setMaximumWidth(QWIDGETSIZE_MAX);
-
-        QHBoxLayout *top = new QHBoxLayout;
-        top->setSpacing(6);
-        QBoxLayout *chips = nullptr;
-        QScrollArea *chipArea = buttonStrip(Qt::Horizontal, &chips, this);
-        chipArea->setFixedHeight(46);
-        const QStringList variants = current.isEmpty() ? QStringList() : store->variants(current);
-        Q_FOREACH (const QString &variant, variants) {
-            QToolButton *chip = KisTouch::textButton(store->variantLabel(variant), chipArea->widget());
-            chip->setCheckable(true);
-            chip->setProperty("variant", variant);
-            connect(chip, &QToolButton::clicked, this, [this, variant]() {
-                selectPen(m_window, variant);
-                updateState();
-            });
-            chips->addWidget(chip);
-            m_variantButtons << chip;
-        }
-        QToolButton *add = KisTouch::textButton(i18n("+ Variant"), chipArea->widget());
-        add->setToolTip(i18n("Keep the current settings as another variant of this pen"));
-        connect(add, &QToolButton::clicked, this, [this]() { saveAsVariant(m_window); });
-        chips->addWidget(add);
-        chips->addStretch();
-        top->addWidget(chipArea, 1);
-
-        m_undoButton = KisTouch::textButton(i18n("Undo changes"), this);
-        connect(m_undoButton, &QToolButton::clicked, this, [this]() { undoChanges(m_window); });
-        top->addWidget(m_undoButton);
-        m_saveButton = KisTouch::textButton(i18n("Save to pen"), this, true);
-        connect(m_saveButton, &QToolButton::clicked, this, [this]() { saveCurrentPen(m_window); });
-        top->addWidget(m_saveButton);
-        m_settingsButton = KisTouch::textButton(i18n("Pen settings"), this);
-        connect(m_settingsButton, &QToolButton::clicked, this, &KisPenTray::openPenSettings);
-        top->addWidget(m_settingsButton);
-        m_layout->addLayout(top);
-    }
-
-    QBoxLayout *bottom = new QBoxLayout(horizontal ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
-    bottom->setSpacing(4);
-    QBoxLayout *pens = nullptr;
-    QScrollArea *penArea = buttonStrip(m_orientation, &pens, this);
-    if (horizontal) {
-        penArea->setFixedHeight(76);
-    }
-
-    QStringList names = store->pens();
-    if (names.isEmpty() && m_window->viewManager()->paintOpBox()) {
-        // Until the user picks their own pens, show the ones of the radial menu.
-        names = m_window->viewManager()->paintOpBox()->favoriteResourcesManager()->favoritePresetNamesList().toList();
-    }
-    Q_FOREACH (const QString &name, names) {
+    Q_FOREACH (const QString &name, shownPens(m_window)) {
         if (!KisPenStore::preset(name)) {
             continue;
         }
-        KisPenButton *button = new KisPenButton(name, horizontal, penArea->widget());
+        KisPenButton *button = new KisPenButton(name, m_pens->parentWidget());
         connect(button, &QAbstractButton::clicked, this, [this, name]() {
-            KisPaintOpPresetSP preset = currentPreset();
+            KisPaintOpPresetSP preset = m_window->viewManager()->canvasResourceProvider()->currentPreset();
             if (preset && KisPenStore::instance()->penOf(preset->name()) == name) {
-                openPenSettings();
+                Q_EMIT sigSettingsWanted();
             } else {
                 selectPen(m_window, KisPenStore::instance()->lastVariant(name));
             }
             updateState();
         });
-        new KisTouchLongPress(button, [this, name, button]() { openPenMenu(name, button); });
-        pens->addWidget(button, 0, Qt::AlignCenter);
+        new KisTouchLongPress(button, [this, name, button]() { openPenMenu(m_window, name, true, button); });
+        m_pens->addWidget(button);
         m_buttons << button;
     }
-    pens->addStretch();
-    bottom->addWidget(penArea, 1);
-
-    QToolButton *library = KisTouch::iconButton("list-add", i18n("All pens"), this);
-    connect(library, &QToolButton::clicked, this, &KisPenTray::openPenLibrary);
-    bottom->addWidget(library, 0, Qt::AlignCenter);
-    if (!horizontal) {
-        m_settingsButton = KisTouch::iconButton("configure-thicker", i18n("Pen settings"), this);
-        connect(m_settingsButton, &QToolButton::clicked, this, &KisPenTray::openPenSettings);
-        bottom->addWidget(m_settingsButton, 0, Qt::AlignCenter);
-        setFixedWidth(82);
-    }
-    QToolButton *move = KisTouch::iconButton(horizontal ? "sidebaricon" : "arrow-down",
-                                             horizontal ? i18n("Move the pens to the side")
-                                                        : i18n("Move the pens to the bottom"),
-                                             this);
-    connect(move, &QToolButton::clicked, this, &KisPenTray::sigMoveRequested);
-    bottom->addWidget(move, 0, Qt::AlignCenter);
-    m_layout->addLayout(bottom, 1);
-
+    m_pens->addStretch();
     slotPresetChanged();
+    Q_EMIT sigSizeChanged();
 }
 
 void KisPenTray::slotPresetChanged()
 {
     m_presetConnections.clear();
-    KisPaintOpPresetSP preset = currentPreset();
+    KisPaintOpPresetSP preset = m_window->viewManager()->canvasResourceProvider()->currentPreset();
     if (preset) {
-        KisPenStore *store = KisPenStore::instance();
         m_presetConnections.addConnection(preset->updateProxy(), SIGNAL(sigSettingsChanged()), this, SLOT(updateState()));
-        if (store->penOf(preset->name()) != m_shownPen) {
-            m_rebuildCompressor->start(); // other variants to show
-        }
-        store->setUsed(preset->name());
+        KisPenStore::instance()->setUsed(preset->name());
     }
     updateState();
 }
 
 void KisPenTray::updateState()
 {
-    KisPaintOpPresetSP preset = currentPreset();
-    const QString name = preset ? preset->name() : QString();
-    const QString pen = KisPenStore::instance()->penOf(name);
-    const bool changed = preset && preset->isDirty();
-
+    KisPaintOpPresetSP preset = m_window->viewManager()->canvasResourceProvider()->currentPreset();
+    const QString pen = preset ? KisPenStore::instance()->penOf(preset->name()) : QString();
     Q_FOREACH (KisPenButton *button, m_buttons) {
         const bool isCurrent = button->pen() == pen;
+        button->refresh();
         button->setChecked(isCurrent);
-        button->setChanged(isCurrent && changed);
+        button->setChanged(isCurrent && preset->isDirty());
     }
-    Q_FOREACH (QToolButton *chip, m_variantButtons) {
-        chip->setChecked(chip->property("variant").toString() == name);
-    }
-    if (m_undoButton) {
-        m_undoButton->setVisible(changed);
-        m_saveButton->setVisible(changed);
-    }
+}
+
+void KisPenTray::paintEvent(QPaintEvent *)
+{
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const QColor window = palette().color(QPalette::Window);
+    painter.setPen(KisTouch::mix(window, palette().color(QPalette::WindowText), 0.18));
+    painter.setBrush(window);
+    painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 16, 16);
+}
+
+void KisPenTray::mousePressEvent(QMouseEvent *event)
+{
+    event->accept(); // don't draw underneath
 }
 
 void KisPenTray::selectPen(KisMainWindow *window, const QString &name)
@@ -399,34 +310,17 @@ void KisPenTray::saveAsVariant(KisMainWindow *window)
     });
 }
 
-void KisPenTray::openPenSettings()
-{
-    QWidget *anchor = m_settingsButton;
-    KisPenCard::open(m_window, anchor ? anchor : this);
-}
-
-void KisPenTray::openPenLibrary()
-{
-    KisPenLibrary::open(m_window);
-}
-
-void KisPenTray::openPenMenu(const QString &pen, QWidget *anchor)
+void KisPenTray::openPenMenu(KisMainWindow *window, const QString &pen, bool horizontal, QWidget *anchor)
 {
     KisPenStore *store = KisPenStore::instance();
     if (store->pens().isEmpty()) {
-        // From here on the tray is the user's own.
-        QStringList shown;
-        Q_FOREACH (KisPenButton *button, m_buttons) {
-            shown << button->pen();
-        }
-        store->setPens(shown);
+        store->setPens(shownPens(window)); // from here on they are the user's own
     }
     const QStringList pens = store->pens();
     const int position = pens.indexOf(pen);
-    const bool horizontal = m_orientation == Qt::Horizontal;
 
-    QMenu menu(this);
-    menu.setStyleSheet(KisTouch::menuStyleSheet(palette()));
+    QMenu menu(window);
+    menu.setStyleSheet(KisTouch::menuStyleSheet(window->palette()));
     menu.addSection(KisPenStore::displayName(pen));
     QAction *back = menu.addAction(horizontal ? i18n("Move left") : i18n("Move up"));
     back->setEnabled(position > 0);
@@ -454,6 +348,6 @@ void KisPenTray::openPenMenu(const QString &pen, QWidget *anchor)
         }
     }
     menu.addSeparator();
-    connect(menu.addAction(i18n("Take out of the tray")), &QAction::triggered, store, [=]() { store->removePen(pen); });
-    menu.exec(anchor->mapToGlobal(QPoint(0, horizontal ? -menu.sizeHint().height() : 0)));
+    connect(menu.addAction(i18n("Take out of my pens")), &QAction::triggered, store, [=]() { store->removePen(pen); });
+    menu.exec(anchor->mapToGlobal(QPoint(0, horizontal ? -menu.sizeHint().height() : anchor->height())));
 }

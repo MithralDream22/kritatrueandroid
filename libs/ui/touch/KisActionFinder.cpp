@@ -178,6 +178,7 @@ KisActionFinder::KisActionFinder(KisMainWindow *window, bool choosing, bool with
     m_categoryLayout->setSpacing(6);
     categoryArea->setWidget(m_categories);
     KisKineticScroller::createPreconfiguredScroller(categoryArea);
+    m_categoryArea = categoryArea;
     layout->addWidget(categoryArea);
 
     m_list = new QListView(this);
@@ -198,11 +199,7 @@ KisActionFinder::KisActionFinder(KisMainWindow *window, bool choosing, bool with
     layout->addWidget(m_empty, 1);
 
     connect(m_search, &QLineEdit::textChanged, this, &KisActionFinder::refilter);
-    connect(m_search, &QLineEdit::returnPressed, this, [this]() {
-        if (m_model->rowCount() > 0) {
-            Q_EMIT entryChosen(m_model->at(0).id);
-        }
-    });
+    connect(m_search, &QLineEdit::returnPressed, this, &KisActionFinder::chooseFirst);
     connect(m_list, &QListView::clicked, this, [this](const QModelIndex &index) {
         const QString id = m_model->at(index.row()).id;
         Q_EMIT entryChosen(id);
@@ -277,6 +274,24 @@ void KisActionFinder::setWithHoldActions(bool withHoldActions)
 void KisActionFinder::focusSearch()
 {
     m_search->setFocus();
+}
+
+void KisActionFinder::setSearchOnly()
+{
+    m_search->hide();
+    m_categoryArea->hide();
+}
+
+void KisActionFinder::setSearch(const QString &text)
+{
+    m_search->setText(text);
+}
+
+void KisActionFinder::chooseFirst()
+{
+    if (m_model->rowCount() > 0) {
+        Q_EMIT entryChosen(m_model->at(0).id);
+    }
 }
 
 void KisActionFinder::open(KisMainWindow *window)

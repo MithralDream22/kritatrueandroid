@@ -32,6 +32,7 @@
 #include "KisTouchWidgets.h"
 #include "KisViewManager.h"
 #include "kis_canvas_resource_provider.h"
+#include "widgets/kis_preset_live_preview_view.h"
 
 namespace
 {
@@ -55,6 +56,15 @@ KisPenCard::KisPenCard(KisMainWindow *window, QWidget *parent)
 {
     m_layout->setContentsMargins(0, 0, 0, 0);
     m_layout->setSpacing(8);
+    m_state = KisTouch::heading(QString(), this);
+    m_state->setWordWrap(true);
+    m_layout->addWidget(m_state);
+    m_preview = new KisPresetLivePreviewView(this);
+    m_preview->resize(300, 84);
+    m_preview->setFixedHeight(84);
+    m_preview->setFrameShape(QFrame::NoFrame);
+    m_preview->setup(window->viewManager()->canvasResourceProvider()->resourceManager());
+    m_layout->addWidget(m_preview);
     connect(window->viewManager()->canvasResourceProvider(), &KisCanvasResourceProvider::sigPaintOpPresetChanged, this,
             [this]() { QTimer::singleShot(0, this, [this]() { rebuild(); }); });
     connect(KisPenStore::instance(), &KisPenStore::sigChanged, this,
@@ -62,88 +72,35 @@ KisPenCard::KisPenCard(KisMainWindow *window, QWidget *parent)
     rebuild();
 }
 
-void KisPenCard::open(KisMainWindow *window, QWidget *anchor)
+KisPenCard::~KisPenCard()
 {
-    KisTouchOverlay *overlay = new KisTouchOverlay(window);
-    QVBoxLayout *layout = new QVBoxLayout(overlay->panel());
-    layout->setContentsMargins(20, 10, 12, 14);
-    KisPenCard *card = new KisPenCard(window, overlay->panel());
-    layout->addWidget(card);
-    connect(card, &KisPenCard::closeRequested, overlay, &KisTouchOverlay::closeOverlay);
-    overlay->openNextTo(anchor, QSize(440, 620));
 }
 
 void KisPenCard::rebuild()
 {
     m_connections.clear();
-    KisTouch::clearLayout(m_layout);
     m_properties.clear();
-    m_undoButton = m_saveButton = nullptr;
-    m_state = nullptr;
+    if (m_content) {
+        m_content->hide();
+        m_content->deleteLater();
+        m_content = nullptr;
+    }
 
     m_preset = m_window->viewManager()->canvasResourceProvider()->currentPreset();
+    m_preview->setVisible(m_preset);
     if (!m_preset) {
-        m_layout->addWidget(KisTouch::note(i18n("Open a picture to change the pen."), this));
+        m_state->setText(i18n("Open a picture to change the pen."));
         return;
     }
-    KisPenStore *store = KisPenStore::instance();
-    const QString name = m_preset->name();
-    const QString pen = store->penOf(name);
-
-    QHBoxLayout *header = new QHBoxLayout;
-    QVBoxLayout *title = new QVBoxLayout;
-    title->setSpacing(0);
-    title->addWidget(KisTouch::heading(KisPenStore::displayName(pen), this));
-    m_state = KisTouch::note(QString(), this);
-    title->addWidget(m_state);
-    header->addLayout(title, 1);
-    QToolButton *star = KisTouch::iconButton("bookmarks",
-                                             store->pens().contains(pen) ? i18n("Take out of my pens")
-                                                                         : i18n("Add to my pens"),
-                                             this);
-    star->setCheckable(true);
-    star->setChecked(store->pens().contains(pen));
-    connect(star, &QToolButton::clicked, store, [=](bool on) { on ? store->addPen(pen) : store->removePen(pen); });
-    header->addWidget(star);
-    QToolButton *close = KisTouch::iconButton("close-tab", i18n("Close"), this);
-    connect(close, &QToolButton::clicked, this, &KisPenCard::closeRequested);
-    header->addWidget(close);
-    m_layout->addLayout(header);
+    m_preview->setCurrentPreset(m_preset);
 
     QVBoxLayout *content = nullptr;
     QScrollArea *area = KisTouch::scrollArea(this, &content);
     content->setSpacing(8);
     content->setContentsMargins(0, 0, 8, 0);
+    m_content = area;
     m_layout->addWidget(area, 1);
     QWidget *page = area->widget();
-
-    // Variants
-    QHBoxLayout *variantRow = nullptr;
-    int inRow = 0;
-    QStringList variants = store->variants(name);
-    Q_FOREACH (const QString &variant, variants) {
-        if (!variantRow || inRow == 3) {
-            variantRow = new QHBoxLayout;
-            variantRow->setSpacing(6);
-            content->addLayout(variantRow);
-            inRow = 0;
-        }
-        QToolButton *chip = KisTouch::textButton(store->variantLabel(variant), page);
-        chip->setCheckable(true);
-        chip->setChecked(variant == name);
-        chip->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-        chip->setToolTip(chip->text());
-        connect(chip, &QToolButton::clicked, this, [this, variant, chip, name]() {
-            chip->setChecked(variant == name); // until the pen has really changed
-            KisPenTray::selectPen(m_window, variant);
-        });
-        variantRow->addWidget(chip, 1);
-        inRow++;
-    }
-    while (variantRow && inRow < 3) {
-        variantRow->addStretch(1);
-        inRow++;
-    }
 
     // Whatever the pen can have adjusted quickly: size, opacity and flow first, then its own settings.
     m_properties = m_preset->uniformProperties();
@@ -233,36 +190,15 @@ void KisPenCard::rebuild()
     addPressure(content, m_preset);
     content->addStretch();
 
-    QHBoxLayout *actions = new QHBoxLayout;
-    actions->setSpacing(6);
-    m_undoButton = KisTouch::textButton(i18n("Undo changes"), this);
-    connect(m_undoButton, &QToolButton::clicked, this, [this]() { KisPenTray::undoChanges(m_window); rebuild(); });
-    actions->addWidget(m_undoButton, 1);
-    m_saveButton = KisTouch::textButton(i18n("Save to pen"), this, true);
-    connect(m_saveButton, &QToolButton::clicked, this, [this]() {
-        KisPenTray::saveCurrentPen(m_window);
-        updateChanged();
-    });
-    actions->addWidget(m_saveButton, 1);
-    m_layout->addLayout(actions);
-
-    QHBoxLayout *more = new QHBoxLayout;
-    more->setSpacing(6);
-    QToolButton *variant = KisTouch::textButton(i18n("Save as new variant..."), this);
-    connect(variant, &QToolButton::clicked, this, [this]() { KisPenTray::saveAsVariant(m_window); });
-    more->addWidget(variant, 1);
-    QToolButton *editor = KisTouch::textButton(i18n("All settings..."), this);
+    QToolButton *editor = KisTouch::textButton(i18n("Every setting"), page);
     editor->setToolTip(i18n("Open the brush editor"));
+    editor->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     connect(editor, &QToolButton::clicked, this, [this]() {
         KisMainWindow *window = m_window;
         Q_EMIT closeRequested();
         QTimer::singleShot(0, window, [window]() { KisActionCatalog::run(window, "show_brush_editor"); });
     });
-    more->addWidget(editor, 1);
-    Q_FOREACH (QToolButton *button, QList<QToolButton *>() << m_undoButton << m_saveButton << variant << editor) {
-        button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    }
-    m_layout->addLayout(more);
+    content->insertWidget(content->count() - 1, editor);
 
     m_connections.addConnection(m_preset->updateProxy(), &KisPaintOpPresetUpdateProxy::sigSettingsChanged, this,
                                 &KisPenCard::updateChanged);
@@ -328,12 +264,22 @@ void KisPenCard::addPressure(QVBoxLayout *layout, KisPaintOpPresetSP preset)
 
 void KisPenCard::updateChanged()
 {
-    if (!m_preset || !m_state) {
+    if (!m_preset) {
         return;
     }
-    const bool changed = m_preset->isDirty();
-    m_undoButton->setEnabled(changed);
-    m_saveButton->setEnabled(changed);
-    const QString label = KisPenStore::instance()->variantLabel(m_preset->name());
-    m_state->setText(changed ? i18n("%1, changed", label) : label);
+    const QString name = m_preset->name();
+    QString text = KisPenStore::displayName(KisPenStore::instance()->penOf(name));
+    if (KisPenStore::instance()->variants(name).size() > 1) {
+        text += QStringLiteral(", ") + KisPenStore::instance()->variantLabel(name);
+    }
+    m_state->setText(m_preset->isDirty() ? i18nc("Name of a pen", "%1 (changed)", text) : text);
+    if (isVisible()) {
+        m_preview->requestUpdateStroke();
+    }
+}
+
+void KisPenCard::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    updateChanged();
 }

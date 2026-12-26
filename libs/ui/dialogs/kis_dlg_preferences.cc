@@ -3135,20 +3135,20 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
         };
     };
     KisTouchInterface *touch = mainWindow->touchInterface();
-    auto addHandRows = [this, v, touch]() {
-        QComboBox *hand = new QComboBox;
-        hand->addItems({i18nc("The hand you draw with", "Right"), i18nc("The hand you draw with", "Left")});
-        hand->setCurrentIndex(touch->leftHanded());
-        connect(hand, QOverload<int>::of(&QComboBox::activated), this, [touch](int index) { touch->setLeftHanded(index == 1); });
-        v->addRow(i18n("Hand you draw with"), hand);
-        QComboBox *pens = new QComboBox;
-        pens->addItems({i18nc("Where the pens are", "At the bottom"), i18nc("Where the pens are", "At the side")});
-        pens->setCurrentIndex(touch->pensAtSide());
-        connect(pens, QOverload<int>::of(&QComboBox::activated), this, [touch](int index) { touch->setPensAtSide(index == 1); });
-        v->addRow(i18n("Pens while you draw"), pens);
+    auto addHandRows = [v, touch]() {
+        v->addChoice(i18n("Hand you draw with"),
+                     {i18nc("The hand you draw with", "Right"), i18nc("The hand you draw with", "Left")},
+                     touch->leftHanded(), [touch](int index) { touch->setLeftHanded(index == 1); });
+        v->addChoice(i18n("When the side bars are closed"),
+                     {i18nc("What closed side bars leave on the screen", "Icon strips"),
+                      i18nc("What closed side bars leave on the screen", "Thin grips")},
+                     touch->thinGrips(), [touch](int index) { touch->setThinGrips(index == 1); });
+        v->addChoice(i18n("Pens while you draw"),
+                     {i18nc("Where the pens are", "In the side bar"), i18nc("Where the pens are", "Also at the bottom")},
+                     touch->penTray(), [touch](int index) { touch->setPenTray(index == 1); });
     };
 
-    v->beginSection(i18n("Common"), "config-general");
+    v->beginSection(i18n("Common"), "touch-star");
     v->beginGroup(i18n("Your hand and screen"));
     addHandRows();
     v->mirror(general, "cmbStartupSession", i18n("When you open Krita"));
@@ -3163,10 +3163,12 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     v->mirror(general, "m_autosaveSpinBox", i18n("Save every"));
     v->beginGroup(i18n("Go to"));
     v->addLink(i18n("Controller buttons"), i18n("Choose..."), closeAndRun("touch_controller"));
+    v->addLink(i18n("Panels in the side bars"), i18n("Choose..."), closeAndRun("touch_panels"));
     v->addLink(i18n("Workspaces"), i18n("Manage..."), closeAndRun("touch_workspaces"));
     v->addLink(i18n("Interface with menu bar and tool bars"), i18n("Switch to it"), closeAndRun("touch_interface"));
 
-    v->beginSection(i18n("Touch and gestures"), "tool_pan");
+    v->beginChapter(i18n("Drawing"));
+    v->beginSection(i18n("Touch and gestures"), "touch-hand");
     v->beginGroup(i18n("With fingers on the canvas"));
     v->takeWhole(new KisGestureTable(this), QString(), 0, nullptr);
     v->beginGroup(i18n("Finger behavior"));
@@ -3177,7 +3179,7 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     v->beginGroup(i18n("Mouse, wheel and keys on the canvas"), true);
     v->takeWhole(m_inputConfiguration, i18n("Canvas Input Settings"), 520, [this]() { m_inputConfiguration->setDefaults(); });
 
-    v->beginSection(i18n("Pen"), "config-tablet");
+    v->beginSection(i18n("Pen"), "touch-pen");
     v->beginGroup(i18n("Pressure"));
     v->take(tablet, "groupBox", i18n("Pressure curve"));
     v->take(tablet, "grpTabletApi");
@@ -3199,14 +3201,14 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     v->take(tablet, "chkUseTimestampsForBrushSpeed");
     v->take(tablet, "tiltDirectionOffsetAngle");
 
-    v->beginSection(i18n("Controller and keys"), "config-keyboard");
+    v->beginSection(i18n("Controller and keys"), "touch-pad");
     v->beginGroup(i18n("Controller"));
     v->addLink(i18n("Controller buttons"), i18n("Choose..."), closeAndRun("touch_controller"));
     v->beginGroup(i18n("Keyboard"));
     v->take(general, "chkIgnoreHighFunctionKeys", i18n("Ignore keys F13 to F24"));
     v->takeWhole(m_shortcutSettings, i18n("Keyboard Shortcuts"), 520, [this]() { m_shortcutSettings->setDefault(); });
 
-    v->beginSection(i18n("Radial menu"), "config-popup-palette");
+    v->beginSection(i18n("Radial menu"), "touch-radial");
     v->beginGroup(i18n("Contents"));
     v->take(radial, "chkShowVariants");
     v->take(radial, "chkShowSliders");
@@ -3223,7 +3225,7 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     v->take(radial, "sbSelectorSize", i18n("Size of the middle"));
     v->take(radial, "grpFixTriangleRotation", i18n("Keep the triangle from turning"));
 
-    v->beginSection(i18n("Cursor and outline"), "tool_outline_selection");
+    v->beginSection(i18n("Cursor and outline"), "touch-target");
     v->beginGroup(i18n("Brush"));
     v->take(general, "m_cmbCursorShape", i18n("Cursor"));
     v->take(general, "widget_2", i18n("Outline"));
@@ -3234,7 +3236,7 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     v->take(general, "m_cmbColorSamplerPreviewStyle", i18n("Preview"));
     v->take(general, "m_frmColorSamplerCircleSettings");
 
-    v->beginSection(i18n("Canvas"), "config-display");
+    v->beginSection(i18n("Canvas"), "touch-image");
     v->beginGroup(i18n("Around and behind the picture"));
     v->take(display, "canvasBorder", i18n("Color around the canvas"));
     v->take(display, "groupBox", i18n("Transparency"));
@@ -3255,7 +3257,8 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     v->take(display, "grpOpenGL");
     v->takeRest(m_displaySettings->HDR, i18n("HDR"));
 
-    v->beginSection(i18n("Interface"), "workspace-chooser");
+    v->beginChapter(i18n("Work area and files"));
+    v->beginSection(i18n("Interface"), "touch-panel");
     v->beginGroup(i18n("Size and text"));
     addHandRows();
 #ifdef Q_OS_ANDROID
@@ -3285,7 +3288,7 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     v->take(general, "chkForcedFontDPI", i18n("Fix the size of fonts"));
     v->take(general, "frame_4");
 
-    v->beginSection(i18n("Files"), "document-save");
+    v->beginSection(i18n("Files"), "touch-file");
     v->beginGroup(i18n("Saving"));
     v->take(general, "m_autosaveCheckBox", i18n("Save a copy automatically"));
     v->take(general, "m_backupFileCheckBox", i18n("Keep the previous version when you save"));
@@ -3299,7 +3302,7 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     v->take(general, "chkEnableTransformToolAfterPaste", i18n("Transform right after pasting"));
     v->takeRest(m_general->Resources, i18n("Where brushes and resources are kept"));
 
-    v->beginSection(i18n("Layers and undo"), "all-layers");
+    v->beginSection(i18n("Layers and undo"), "touch-layers");
     v->beginGroup(i18n("Undo"));
     v->take(general, "m_undoStackSize", i18n("Steps you can undo"));
     v->take(general, "chkCumulativeUndo", i18n("Join quick strokes into one step"));
@@ -3312,7 +3315,8 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     v->take(general, "cmbCmykBlendingMode");
     v->take(general, "m_chkSwitchSelectionCtrlAlt", i18n("Swap Ctrl and Alt for selections"));
 
-    v->beginSection(i18n("Color management"), "config-color-manage");
+    v->beginChapter(i18n("Color"));
+    v->beginSection(i18n("Color management"), "touch-drop");
     v->beginGroup(i18n("New pictures"));
     v->take(color, "useDefColorSpace", i18n("Always start with my color model"));
     v->beginGroup(i18n("Screen"));
@@ -3335,7 +3339,7 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     Q_FOREACH (KisPreferenceSet *set, m_preferenceSets) {
         if (set->id().contains(QLatin1String("Color"), Qt::CaseInsensitive)) {
             if (!hasColorPanels) {
-                v->beginSection(i18n("Color panels"), "krita_tool_color_sampler");
+                v->beginSection(i18n("Color panels"), "touch-drop");
                 hasColorPanels = true;
             }
             v->beginGroup(set->name());
@@ -3343,7 +3347,8 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
         }
     }
 
-    v->beginSection(i18n("Speed and memory"), "config-performance");
+    v->beginChapter(i18n("More"));
+    v->beginSection(i18n("Speed and memory"), "touch-gauge");
     v->addNote(i18n("Some of these need a restart of Krita."));
     v->beginGroup(i18n("Memory"));
     v->take(performance, "groupBox", i18n("Memory"));
@@ -3358,14 +3363,14 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     v->take(general, "chkUsageLogging", i18n("Keep a log"));
     v->take(performance, "groupBox_7");
 
-    v->beginSection(i18n("Animation"), "animation_play");
+    v->beginSection(i18n("Animation"), "touch-film");
     v->beginGroup(i18n("Timeline"));
     v->take(general, "grpAnimation", i18n("Automatically"));
     v->beginGroup(i18n("Prepared frames"));
     v->take(performance, "groupBox_3", i18n("Keep prepared frames"));
     v->take(performance, "groupBox_5", i18n("Which frames"));
 
-    v->beginSection(i18n("Plugins and you"), "user-identity");
+    v->beginSection(i18n("Plugins and you"), "touch-plug");
     Q_FOREACH (KisPreferenceSet *set, m_preferenceSets) {
         if (!set->id().contains(QLatin1String("Color"), Qt::CaseInsensitive) && set->id() != QLatin1String("SPenSettings")) {
             v->beginGroup(set->name());
@@ -3376,7 +3381,7 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     v->takeWhole(m_authorPage, i18n("Author"), 360, nullptr);
 
     // Whatever got added to the pages and isn't placed above yet
-    v->beginSection(i18n("More"), "configure");
+    v->beginSection(i18n("More"), "touch-settings");
     Q_FOREACH (QTabWidget *tabs, QList<QTabWidget *>() << m_general->tabWidget << m_displaySettings->tabWidget
                                                        << m_colorSettings->m_page->tabWidget << m_performanceSettings->tabWidget) {
         while (tabs->count()) {
@@ -3400,7 +3405,8 @@ void KisDlgPreferences::setUpSettingsView(KisMainWindow *mainWindow)
     Q_FOREACH (QPushButton *button, buttonBox()->findChildren<QPushButton *>()) {
         button->setMinimumSize(120, 44);
     }
-    resize(mainWindow->size().boundedTo(QSize(1180, 860)) * 0.96);
+    // Upright tablets have the height for longer pages
+    resize((QSizeF(mainWindow->size()) * 0.96).toSize().boundedTo(QSize(1240, mainWindow->height() > mainWindow->width() ? 1300 : 880)));
 }
 
 void KisDlgPreferences::showEvent(QShowEvent *event){

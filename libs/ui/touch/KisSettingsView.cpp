@@ -14,9 +14,12 @@
 #include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPainter>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScrollArea>
+#include <QScrollBar>
+#include <QSet>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTabWidget>
@@ -165,6 +168,89 @@ void setOwnText(QWidget *widget, const QString &text)
 }
 
 const char settingLabel[] = "settingLabel";
+
+/// How much lighter, or darker in a light theme, than the window something is.
+QColor raised(const QWidget *widget, qreal amount)
+{
+    return KisTouch::mix(widget->palette().color(QPalette::Window), widget->palette().color(QPalette::WindowText), amount);
+}
+
+/// The sheet the settings are on. Painted, a style sheet would reach the controls as well.
+class Sheet : public QWidget
+{
+public:
+    using QWidget::QWidget;
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(raised(this, 0.2));
+        painter.setBrush(raised(this, 0.04));
+        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 14, 14);
+    }
+};
+
+/// A group of settings, with lines between them.
+class Card : public QWidget
+{
+public:
+    using QWidget::QWidget;
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(raised(this, 0.1));
+        painter.drawRoundedRect(rect(), 12, 12);
+        painter.setRenderHint(QPainter::Antialiasing, false);
+        painter.setPen(raised(this, 0.2));
+        int above = -1;
+        for (int i = 0; layout() && i < layout()->count(); i++) {
+            QLayoutItem *item = layout()->itemAt(i);
+            if (item->isEmpty()) {
+                continue; // switched off on this system
+            }
+            if (above >= 0) {
+                const int y = (above + item->geometry().top()) / 2;
+                painter.drawLine(0, y, width(), y);
+            }
+            above = item->geometry().bottom();
+        }
+    }
+};
+
+/// A section in the list, with a dot when something in it was changed.
+class SectionButton : public QToolButton
+{
+public:
+    using QToolButton::QToolButton;
+
+    void setMarked(bool marked)
+    {
+        m_marked = marked;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        QToolButton::paintEvent(event);
+        if (m_marked) {
+            QPainter painter(this);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(KisTouch::changedColor());
+            painter.drawEllipse(QPointF(width() - 14, height() / 2.0), 4, 4);
+        }
+    }
+
+private:
+    bool m_marked {false};
+};
 }
 
 KisSettingsView::KisSettingsView(QWidget *parent)
@@ -176,48 +262,78 @@ KisSettingsView::KisSettingsView(QWidget *parent)
 {
     QHBoxLayout *layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(16);
+    layout->setSpacing(12);
 
-    QWidget *side = new QWidget(this);
-    side->setStyleSheet(KisTouch::styleSheet(palette()));
-    side->setFixedWidth(250);
-    QVBoxLayout *sideLayout = new QVBoxLayout(side);
-    sideLayout->setContentsMargins(0, 0, 0, 0);
+    // The list of sections is a dark column of its own, the settings are on a lighter sheet
+    QPalette dark = palette();
+    dark.setColor(QPalette::Window, KisTouch::mix(palette().color(QPalette::Window), Qt::black, 0.3));
+    m_side = new QWidget(this);
+    m_side->setObjectName("settingsSide");
+    m_side->setAttribute(Qt::WA_StyledBackground);
+    m_side->setStyleSheet(KisTouch::styleSheet(dark)
+                          + QStringLiteral("QWidget#settingsSide { background: %1; border-radius: 14px; }"
+                                           "QLabel[settingsChapter=\"true\"] { color: %2; font-weight: 600; }")
+                                .arg(dark.color(QPalette::Window).name(),
+                                     KisTouch::mix(palette().color(QPalette::Highlight),
+                                                   palette().color(QPalette::WindowText), 0.55).name()));
+    m_side->setFixedWidth(260);
+    QVBoxLayout *sideLayout = new QVBoxLayout(m_side);
+    sideLayout->setContentsMargins(10, 12, 10, 10);
     sideLayout->setSpacing(8);
-    m_search->setParent(side);
-    m_search->setPlaceholderText(i18n("Search settings"));
+    m_search->setParent(m_side);
+    m_search->setPlaceholderText(i18n("Find a setting"));
     m_search->setClearButtonEnabled(true);
     connect(m_search, &QLineEdit::textChanged, this, &KisSettingsView::updateSearch);
     sideLayout->addWidget(m_search);
-    sideLayout->addWidget(KisTouch::scrollArea(side, &m_sectionButtons), 1);
-    m_changedButton = KisTouch::textButton(i18n("What I changed"), side);
+    sideLayout->addWidget(KisTouch::scrollArea(m_side, &m_sectionButtons), 1);
+    m_sectionButtons->setSpacing(2);
+    m_changedButton = KisTouch::textButton(i18n("What I changed"), m_side);
     m_changedButton->setCheckable(true);
     m_changedButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(m_changedButton, &QToolButton::clicked, this, &KisSettingsView::showChanged);
     sideLayout->addWidget(m_changedButton);
-    layout->addWidget(side);
+    layout->addWidget(m_side);
 
-    QVBoxLayout *main = new QVBoxLayout;
-    main->setSpacing(8);
-    QWidget *header = new QWidget(this);
-    header->setStyleSheet(KisTouch::styleSheet(palette()));
+    Sheet *sheet = new Sheet(this);
+    QVBoxLayout *main = new QVBoxLayout(sheet);
+    main->setContentsMargins(1, 1, 1, 8);
+    main->setSpacing(0);
+    QWidget *header = new QWidget(sheet);
+    header->setObjectName("settingsHeader");
+    header->setAttribute(Qt::WA_StyledBackground);
+    header->setStyleSheet(KisTouch::styleSheet(palette())
+                          + QStringLiteral("QWidget#settingsHeader { border-bottom: 1px solid %1; }").arg(raised(this, 0.2).name()));
     QHBoxLayout *headerLayout = new QHBoxLayout(header);
-    headerLayout->setContentsMargins(0, 0, 0, 0);
+    headerLayout->setContentsMargins(18, 12, 14, 12);
+    headerLayout->setSpacing(14);
+    m_icon = new QLabel(header);
+    m_icon->setFixedSize(44, 44);
+    m_icon->setAlignment(Qt::AlignCenter);
+    m_icon->setStyleSheet(QStringLiteral("background: %1; border-radius: 10px;").arg(palette().color(QPalette::Highlight).name()));
+    headerLayout->addWidget(m_icon);
+    QVBoxLayout *titles = new QVBoxLayout;
+    titles->setSpacing(0);
     m_title->setParent(header);
     QFont titleFont = font();
-    titleFont.setPointSizeF(titleFont.pointSizeF() * 1.5);
+    titleFont.setPointSizeF(titleFont.pointSizeF() * 1.4);
     titleFont.setBold(true);
     m_title->setFont(titleFont);
-    headerLayout->addWidget(m_title, 1);
-    m_defaultsButton = KisTouch::textButton(i18n("Defaults for this page"), header);
+    m_title->setWordWrap(true);
+    titles->addWidget(m_title);
+    m_note = KisTouch::note(QString(), header);
+    titles->addWidget(m_note);
+    headerLayout->addLayout(titles, 1);
+    m_defaultsButton = KisTouch::textButton(i18n("Defaults"), header);
+    m_defaultsButton->setToolTip(i18n("Back to the defaults for everything on this page"));
     connect(m_defaultsButton, &QToolButton::clicked, this, &KisSettingsView::restoreSectionDefaults);
     headerLayout->addWidget(m_defaultsButton);
     main->addWidget(header);
     main->addWidget(m_stack, 1);
-    layout->addLayout(main, 1);
+    layout->addWidget(sheet, 1);
 
     m_resultArea = KisTouch::scrollArea(this, &m_results);
     m_resultArea->widget()->setStyleSheet(KisTouch::styleSheet(palette()));
+    m_results->setContentsMargins(18, 14, 18, 18);
     m_stack->addWidget(m_resultArea);
 
     m_sectionGroup->setExclusive(true);
@@ -247,16 +363,26 @@ void KisSettingsView::addSource(QWidget *page, const QString &name, std::functio
     m_sources << source;
 }
 
+void KisSettingsView::beginChapter(const QString &title)
+{
+    QLabel *label = new QLabel(title, m_side);
+    label->setProperty("settingsChapter", true);
+    label->setContentsMargins(10, 12, 0, 4);
+    m_sectionButtons->addWidget(label);
+}
+
 void KisSettingsView::beginSection(const QString &title, const QString &iconName)
 {
     Section section;
     section.title = title;
+    section.icon = iconName;
     section.area = KisTouch::scrollArea(this, &section.layout);
-    section.layout->setContentsMargins(0, 0, 12, 24);
-    section.layout->setSpacing(10);
+    section.layout->setContentsMargins(18, 16, 18, 24);
+    section.layout->setSpacing(6);
+    section.area->verticalScrollBar()->setStyleSheet(KisTouch::styleSheet(palette()));
     m_stack->addWidget(section.area);
 
-    QToolButton *button = new QToolButton(this);
+    SectionButton *button = new SectionButton(m_side);
     button->setText(QStringLiteral("  ") + title);
     button->setIcon(KisIconUtils::loadIcon(iconName));
     button->setIconSize(QSize(20, 20));
@@ -274,7 +400,7 @@ void KisSettingsView::beginGroup(const QString &title, bool rare)
 {
     QVBoxLayout *sectionLayout = m_sections.last().layout;
     QWidget *page = sectionLayout->parentWidget();
-    QWidget *body = new QWidget(page);
+    QWidget *body = new Card(page);
     m_groupTitle = title;
     m_groupTitles[body] = title;
 
@@ -299,12 +425,12 @@ void KisSettingsView::beginGroup(const QString &title, bool rare)
     } else {
         QLabel *heading = new QLabel(title, page);
         heading->setFont(headingFont);
-        heading->setContentsMargins(0, sectionLayout->count() ? 12 : 0, 0, 0);
+        heading->setContentsMargins(12, sectionLayout->count() ? 14 : 0, 0, 2);
         sectionLayout->addWidget(heading);
     }
     m_group = new QVBoxLayout(body);
-    m_group->setContentsMargins(12, 0, 0, 0);
-    m_group->setSpacing(8);
+    m_group->setContentsMargins(14, 8, 14, 8);
+    m_group->setSpacing(13);
     sectionLayout->addWidget(body);
 }
 
@@ -316,6 +442,9 @@ void KisSettingsView::insertUnit(QWidget *label, QWidget *widget, QLayout *layou
     }
     QHBoxLayout *row = new QHBoxLayout;
     row->setSpacing(12);
+    if (label && (widget || layout)) {
+        m_unitRows << row;
+    }
     if (label) {
         if (QLabel *text = qobject_cast<QLabel *>(label)) {
             text->setWordWrap(true);
@@ -443,6 +572,32 @@ void KisSettingsView::addLink(const QString &label, const QString &buttonText, s
     addRow(label, button);
 }
 
+void KisSettingsView::addChoice(const QString &label, const QStringList &choices, int current, std::function<void(int)> callback)
+{
+    QWidget *control = new QWidget(this);
+    control->setObjectName("settingsChoice");
+    control->setAttribute(Qt::WA_StyledBackground);
+    control->setStyleSheet(KisTouch::styleSheet(palette())
+                           + QStringLiteral("QWidget#settingsChoice { background: %1; border-radius: 11px; }"
+                                            "QToolButton[touchText=\"true\"] { min-height: 38px; }"
+                                            "QToolButton[touchText=\"true\"]:!checked { background: transparent; }")
+                                 .arg(palette().color(QPalette::Base).name()));
+    QHBoxLayout *layout = new QHBoxLayout(control);
+    layout->setContentsMargins(2, 2, 2, 2);
+    layout->setSpacing(2);
+    QButtonGroup *group = new QButtonGroup(control);
+    for (int i = 0; i < choices.size(); i++) {
+        QToolButton *button = KisTouch::textButton(choices[i], control);
+        button->setCheckable(true);
+        button->setChecked(i == current);
+        button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        group->addButton(button, i);
+        layout->addWidget(button, 1);
+    }
+    connect(group, &QButtonGroup::idClicked, this, callback);
+    addRow(label, control);
+}
+
 void KisSettingsView::mirror(QWidget *page, const char *name, const QString &label)
 {
     QWidget *original = page->findChild<QWidget *>(QLatin1String(name));
@@ -529,6 +684,58 @@ void KisSettingsView::finish()
     setCurrentSection(m_sections.first().title);
 }
 
+void KisSettingsView::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    QTimer::singleShot(400, this, [this]() { countChanges(); });
+}
+
+void KisSettingsView::countChanges()
+{
+    for (Source &source : m_sources) {
+        if (!source.defaultsLoaded && source.createDefaults) {
+            loadDefaults(source);
+            QTimer::singleShot(30, this, [this]() { countChanges(); });
+            return;
+        }
+    }
+    int count = 0;
+    QSet<int> marked;
+    for (Source &source : m_sources) {
+        Q_FOREACH (QWidget *control, changedControls(source, -1)) {
+            marked << sectionOf(control);
+            count++;
+        }
+    }
+    for (int i = 0; i < m_sections.size(); i++) {
+        static_cast<SectionButton *>(m_sectionGroup->button(i))->setMarked(marked.contains(i));
+    }
+    m_changedButton->setText(count ? i18n("What I changed: %1", count) : i18n("What I changed"));
+}
+
+void KisSettingsView::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    m_side->setFixedWidth(width() < 900 ? 210 : 260);
+    const bool narrow = width() < 860;
+    if (narrow != m_narrow) {
+        m_narrow = narrow;
+        Q_FOREACH (const QPointer<QBoxLayout> &row, m_unitRows) {
+            if (row) {
+                row->setDirection(narrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+                row->setSpacing(narrow ? 4 : 12);
+            }
+        }
+    }
+}
+
+void KisSettingsView::showTitle(const QString &title, const QString &icon, const QString &note)
+{
+    m_title->setText(title);
+    m_icon->setPixmap(KisIconUtils::loadIcon(icon).pixmap(24, 24));
+    m_note->setText(note);
+}
+
 QString KisSettingsView::currentSection() const
 {
     const int index = m_sectionGroup->checkedId();
@@ -547,8 +754,11 @@ void KisSettingsView::setCurrentSection(const QString &title)
             m_sectionGroup->setExclusive(true);
             m_sectionGroup->button(i)->setChecked(true);
             m_stack->setCurrentWidget(m_sections[i].area);
-            m_title->setText(title);
+            showTitle(title, m_sections[i].icon, i == 0 ? i18n("What most people look for") : i18n("Press OK to keep your changes"));
             m_defaultsButton->show();
+            if (isVisible()) {
+                countChanges();
+            }
         }
     }
 }
@@ -682,7 +892,7 @@ void KisSettingsView::updateSearch()
     }
     m_results->addStretch();
     m_changedButton->setChecked(false);
-    m_title->setText(i18n("Search"));
+    showTitle(i18n("Search"), "touch-search", i18np("%1 setting found", "%1 settings found", matches.size()));
     m_defaultsButton->hide();
     m_stack->setCurrentWidget(m_resultArea);
 }
@@ -782,7 +992,8 @@ void KisSettingsView::showChanged()
         checked->setChecked(false);
     }
     m_changedButton->setChecked(true);
-    m_title->setText(i18n("What I changed"));
+    showTitle(i18n("What I changed"), "touch-changed", i18n("Touch a line to go to the setting"));
+    countChanges();
     m_defaultsButton->hide();
     m_stack->setCurrentWidget(m_resultArea);
 }

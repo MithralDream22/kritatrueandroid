@@ -126,11 +126,11 @@ endif()
 # make a change that applies to all systems, remove any conditions. The version
 # you specify should always be one higher than any version number you see here,
 # no matter what you're doing. Do not re-use versions.
-set(KRITA5_XMLGUI_VERSION 547)
+set(KRITA5_XMLGUI_VERSION 548)
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.
-set(krita5_xmlgui_hash_expected "b7fc01deacbec4e9ca3695a2c5b9702c")
+set(krita5_xmlgui_hash_expected "b85a13aa37f6e0ab23e7dd73813086f7")
 
 # You can stop reading now, the stuff that follows doesn't need to be modified.
 # ==============================================================================
@@ -169,6 +169,7 @@ set(krita_QRCS
     ${CMAKE_SOURCE_DIR}/krita/pics/layers/layers-icons.qrc
     ${CMAKE_SOURCE_DIR}/krita/pics/misc-light/misc-light-icons.qrc
     ${CMAKE_SOURCE_DIR}/krita/pics/misc-dark/misc-dark-icons.qrc
+    ${CMAKE_SOURCE_DIR}/krita/pics/touch/touch-icons.qrc
     ${CMAKE_SOURCE_DIR}/krita/pics/paintops/paintops-icons.qrc
     ${CMAKE_SOURCE_DIR}/krita/pics/tools/SVG/16/tools-svg-16-icons.qrc
     ${CMAKE_SOURCE_DIR}/krita/pics/tool_transform/tool-transform-icons.qrc

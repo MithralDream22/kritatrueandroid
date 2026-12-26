@@ -2222,7 +2222,9 @@ void KisConfig::setToolbarSlider(int sliderNumber, const QString &slider)
 
 int KisConfig::layerThumbnailSize(bool defaultValue) const
 {
-    return (defaultValue ? 20 : m_cfg.readEntry("layerThumbnailSize", 20));
+    // The touch interface needs layers that a finger can hit
+    const int byDefault = m_cfg.readEntry("TouchInterface", true) ? 34 : 20;
+    return defaultValue ? byDefault : m_cfg.readEntry("layerThumbnailSize", byDefault);
 }
 
 void KisConfig::setLayerThumbnailSize(int size)

@@ -13,22 +13,18 @@
 #include <kis_workspace_resource.h>
 #include <kritaui_export.h>
 
-class QGridLayout;
-class QLabel;
+class QHBoxLayout;
 class QStackedWidget;
-class QToolButton;
 class KisMainWindow;
 class KisPenTray;
 class KisSignalCompressor;
-class KisTouchCanvasControls;
-class KisTouchToolRail;
+class KisTouchSideBars;
 
 /**
- * The interface made for hands and pen: a bar on top, tools at one side,
- * brush size and opacity floating over the canvas and the pens in a tray or a
- * strip. It wraps the main window's canvas area and hides the menu bar and
- * the tool bars; everything in them stays reachable through the menu button
- * and the finder. The dockers are Krita's own.
+ * The interface made for hands and pen: two bars that slide in from the sides
+ * with everything in them, and strips of icons, or thin grips, that open them.
+ * It wraps the main window's canvas area and hides the menu bar, the tool bars
+ * and the docking of panels; all of it stays reachable through the side bars.
  *
  * It is the default on Android and works the same with a mouse, so it can be
  * used on the desktop, too. Switching it off brings the classic window back
@@ -50,22 +46,31 @@ public:
 
     bool isActive() const { return m_active; }
 
-    bool pensAtSide() const { return m_pensAtSide; }
+    /// The pens are also in a tray at the bottom of the canvas.
+    bool penTray() const { return m_penTray; }
+    /// Closed side bars leave thin grips instead of strips of icons.
+    bool thinGrips() const { return m_thinGrips; }
     bool leftHanded() const { return m_leftHanded; }
 
     /// Which parts besides the panels go into a saved workspace: pens, tools, controller, hand.
     static QStringList workspaceParts();
     static void setWorkspaceParts(const QStringList &parts);
 
+    /// The window state for the classic interface, as workspaces and the configuration keep it.
+    QByteArray classicState() const;
+    /// Fits the side bars to a window state from the classic interface.
+    void setClassicState(const QByteArray &state);
+
+    KisTouchSideBars *sideBars() const { return m_bars; }
+
 public Q_SLOTS:
     void setActive(bool active);
-    void setPensAtSide(bool side);
+    void setPenTray(bool shown);
+    void setThinGrips(bool thinGrips);
     void setLeftHanded(bool leftHanded);
 
     /// Hides what the main window brought back, call after restoring its state.
     void refresh();
-
-    void openMenu();
 
 Q_SIGNALS:
     void sigActiveChanged(bool active);
@@ -75,35 +80,26 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
 
 private Q_SLOTS:
-    void updateTitle();
     void updateStyle();
     void slotSavingWorkspace(KisWorkspaceResourceSP workspace);
     void slotLoadingWorkspace(KisWorkspaceResourceSP workspace);
 
 private:
-    void createTopBar();
-    void arrange();
-    void arrangeDockers();
-    void placeFloating();
+    void createParts();
+    void place();
     bool canvasShown() const;
 
 private:
     KisMainWindow *m_window;
     QStackedWidget *m_canvasArea;
-    QGridLayout *m_layout;
-    QWidget *m_topBar {nullptr};
-    QToolButton *m_menuButton {nullptr};
-    QToolButton *m_homeButton {nullptr};
-    QToolButton *m_workspaceButton {nullptr};
-    QToolButton *m_leaveCanvasOnly {nullptr};
-    QList<QWidget *> m_canvasButtons;
-    QLabel *m_title {nullptr};
-    KisTouchToolRail *m_rail {nullptr};
+    QHBoxLayout *m_layout;
+    KisTouchSideBars *m_bars {nullptr};
     KisPenTray *m_pens {nullptr};
-    KisTouchCanvasControls *m_controls {nullptr};
     KisSignalCompressor *m_refreshCompressor;
+    QByteArray m_classicState;
     bool m_active {false};
-    bool m_pensAtSide {false};
+    bool m_penTray {false};
+    bool m_thinGrips {false};
     bool m_leftHanded {false};
 };
 

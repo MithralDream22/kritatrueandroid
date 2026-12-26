@@ -14,6 +14,7 @@
 #include <QVector>
 #include <QWidget>
 
+class QBoxLayout;
 class QButtonGroup;
 class QLabel;
 class QLineEdit;
@@ -43,6 +44,8 @@ public:
      */
     void addSource(QWidget *page, const QString &name, std::function<QWidget *()> createDefaults);
 
+    /// A heading in the list of sections, for the ones that follow.
+    void beginChapter(const QString &title);
     void beginSection(const QString &title, const QString &iconName);
     /// @p rare groups start folded.
     void beginGroup(const QString &title, bool rare = false);
@@ -58,6 +61,8 @@ public:
     void addLink(const QString &label, const QString &buttonText, std::function<void()> callback);
     void addRow(const QString &label, QWidget *control);
     void addNote(const QString &text);
+    /// All choices side by side, for settings with two or three.
+    void addChoice(const QString &label, const QStringList &choices, int current, std::function<void(int)> callback);
 
     /// Call when all settings are in their places.
     void finish();
@@ -67,6 +72,10 @@ public:
 
     QString currentSection() const;
     void setCurrentSection(const QString &title);
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+    void showEvent(QShowEvent *event) override;
 
 private Q_SLOTS:
     void updateSearch();
@@ -83,6 +92,7 @@ private:
     };
     struct Section {
         QString title;
+        QString icon;
         QScrollArea *area;
         QVBoxLayout *layout;
         QList<std::function<void()>> restoreDefaults;
@@ -95,6 +105,9 @@ private:
         int section;
     };
 
+    void showTitle(const QString &title, const QString &icon, const QString &note);
+    /// Marks the sections with changes. Loads the defaults one page at a time, that takes a moment.
+    void countChanges();
     void loadDefaults(Source &source);
     /// The controls of @p source that differ from their defaults, only those in @p section if it isn't -1.
     QList<QWidget *> changedControls(Source &source, int section);
@@ -119,7 +132,12 @@ private:
     QButtonGroup *m_sectionGroup;
     QToolButton *m_changedButton;
     QStackedWidget *m_stack;
+    QWidget *m_side;
+    QLabel *m_icon;
     QLabel *m_title;
+    QLabel *m_note;
+    QList<QPointer<QBoxLayout>> m_unitRows; ///< a label and its control, below each other when it is narrow
+    bool m_narrow {false};
     QToolButton *m_defaultsButton;
     QVBoxLayout *m_group {nullptr};
     QString m_groupTitle;
