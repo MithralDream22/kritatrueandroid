@@ -26,6 +26,7 @@ class KisMainWindow;
  *  - "edit_undo", "KritaShape/KisToolBrush": an action by its object name
  *  - "hold:pan": a canvas action that lasts while a button is held
  *  - "workspace:Name", "pen:Name": a saved workspace or brush preset
+ *  - "panel:History": a panel in the side bars or one of Krita's dockers
  */
 namespace KisActionCatalog
 {

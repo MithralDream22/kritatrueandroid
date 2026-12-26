@@ -193,6 +193,20 @@ public:
         m_body->setContentsMargins(6, 0, 6, 6);
         layout->addLayout(m_body, 1);
 
+        // Some dockers want more room than a bar has, they can be scrolled
+        m_dockerArea = new QScrollArea(this);
+        m_dockerArea->setWidgetResizable(true);
+        m_dockerArea->setFrameShape(QFrame::NoFrame);
+        m_dockerArea->setFocusPolicy(Qt::NoFocus);
+        QWidget *inside = new QWidget(m_dockerArea);
+        m_dockerBody = new QVBoxLayout(inside);
+        m_dockerBody->setContentsMargins(0, 0, 0, 0);
+        m_dockerArea->setWidget(inside);
+        m_dockerArea->viewport()->setAutoFillBackground(false);
+        inside->setAutoFillBackground(false);
+        m_dockerArea->hide();
+        m_body->addWidget(m_dockerArea);
+
         wait = KisTouch::note(i18n("Now touch another panel. It opens down here."), this);
         wait->setMargin(14);
         layout->addWidget(wait);
@@ -206,13 +220,22 @@ public:
         this->id = id;
         m_title->setText(name);
         colors->setVisible(isColorPanel(id));
-        if (content && content->parentWidget() != this) {
-            m_body->addWidget(content);
+        const bool isDocker = qobject_cast<QDockWidget *>(content);
+        m_dockerArea->setVisible(isDocker);
+        if (content && content->parentWidget() != (isDocker ? m_dockerArea->widget() : this)) {
+            (isDocker ? m_dockerBody : m_body)->addWidget(content);
             content->show();
-            if (qobject_cast<QDockWidget *>(content)) {
+            if (isDocker) {
                 KisTouch::setFingerSized(content, true, id == QLatin1String(layerDocker));
             }
         }
+    }
+
+    /// The width at which nothing has to be scrolled sideways, as far as that is reasonable.
+    int contentMinimum() const
+    {
+        const int docker = m_dockerArea->isHidden() ? 0 : m_dockerBody->minimumSize().width() + 12;
+        return qMax(minimumSizeHint().width(), qMin(docker, 580));
     }
 
     QString id;
@@ -226,6 +249,8 @@ private:
     QWidget *m_header;
     QLabel *m_title;
     QVBoxLayout *m_body;
+    QScrollArea *m_dockerArea;
+    QVBoxLayout *m_dockerBody;
 };
 }
 
@@ -304,7 +329,11 @@ public:
 
     bool isEmptyNow() const { return isHidden(); }
 
-    int contentMinimum() const { return m_splitter->minimumSizeHint().width() + handleWidth; }
+    int contentMinimum() const
+    {
+        const int lower = sections[1]->isHidden() ? 0 : sections[1]->contentMinimum();
+        return qMax(sections[0]->contentMinimum(), lower) + handleWidth;
+    }
 
     void showSecond(bool shown)
     {
@@ -1198,7 +1227,9 @@ QRect KisTouchSideBars::arrange(const QRect &area)
         m_strips[bar]->raise();
         grip->raise();
 
-        const bool pinned = open && m_state[bar].pinned && m_mode == Normal;
+        // A pinned bar that would leave next to nothing of the canvas lies above it
+        const bool pinned = open && m_state[bar].pinned && m_mode == Normal
+            && canvas.width() - width - 2 * stripWidth >= 240;
         const int taken = (strip && (!m_thinGrips || pinned || m_mode == MenuOnly) ? stripWidth : 0) + (pinned ? width : 0);
         left ? canvas.setLeft(canvas.left() + taken) : canvas.setRight(canvas.right() - taken);
         const int covered = (strip ? stripWidth : 0) + (open ? width : 0);

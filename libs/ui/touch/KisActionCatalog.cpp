@@ -7,6 +7,7 @@
 
 #include <algorithm>
 
+#include <QDockWidget>
 #include <QAction>
 #include <QMap>
 #include <QMenu>
@@ -33,9 +34,12 @@
 #include "kis_action_registry.h"
 #include "kis_paintop_box.h"
 #include "kis_workspace_resource.h"
+#include "KisTouchInterface.h"
+#include "KisTouchSideBars.h"
 
 namespace
 {
+const QString panelPrefix = QStringLiteral("panel:");
 const QString workspacePrefix = QStringLiteral("workspace:");
 const QString penPrefix = QStringLiteral("pen:");
 const QString holdPrefix = QStringLiteral("hold:");
@@ -188,6 +192,19 @@ KisActionCatalog::Entry fromAction(QAction *action, const QString &category)
 namespace KisActionCatalog
 {
 
+namespace
+{
+Entry fromPanel(const KisTouchSideBars::Panel &panel)
+{
+    Entry e;
+    e.id = panelPrefix + panel.id;
+    e.text = panel.name;
+    e.category = i18nc("Dockers and other panels", "Panels");
+    e.icon = KisIconUtils::loadIcon(panel.icon.isEmpty() ? QStringLiteral("touch-panel") : panel.icon);
+    return e;
+}
+}
+
 QVector<Entry> entries(KisMainWindow *window, bool withHoldActions, bool withPens)
 {
     QVector<Entry> result;
@@ -237,6 +254,14 @@ QVector<Entry> entries(KisMainWindow *window, bool withHoldActions, bool withPen
         result << e;
     }
 
+    const QString panelCategory = i18nc("Dockers and other panels", "Panels");
+    KisTouchSideBars *bars = window && window->touchInterface() ? window->touchInterface()->sideBars() : nullptr;
+    if (bars) {
+        Q_FOREACH (const KisTouchSideBars::Panel &panel, bars->allPanels()) {
+            result << fromPanel(panel);
+        }
+    }
+
     if (withPens) {
         const QString penCategory = i18n("Pens");
         Q_FOREACH (const QString &name, resourceNames(ResourceType::PaintOpPresets)) {
@@ -250,7 +275,7 @@ QVector<Entry> entries(KisMainWindow *window, bool withHoldActions, bool withPen
     }
 
     // What people look for most comes first, the rest by name.
-    const QStringList first {i18n("Pens"), toolCategory, workspaceCategory};
+    const QStringList first {i18n("Pens"), toolCategory, workspaceCategory, panelCategory};
     std::stable_sort(result.begin(), result.end(), [&first](const Entry &a, const Entry &b) {
         const int rankA = first.contains(a.category) ? first.indexOf(a.category) : first.size();
         const int rankB = first.contains(b.category) ? first.indexOf(b.category) : first.size();
@@ -307,6 +332,10 @@ Entry entry(KisMainWindow *window, const QString &id)
         e.icon = KisIconUtils::loadIcon("workspace-chooser");
         return e;
     }
+    if (id.startsWith(panelPrefix)) {
+        KisTouchInterface *touch = window ? window->touchInterface() : nullptr;
+        return touch && touch->sideBars() ? fromPanel(touch->sideBars()->panel(id.mid(panelPrefix.size()))) : Entry();
+    }
     if (id.startsWith(penPrefix)) {
         const QString name = id.mid(penPrefix.size());
         e.text = QString(name).replace(QLatin1Char('_'), QLatin1Char(' '));
@@ -342,6 +371,20 @@ bool run(KisMainWindow *window, const QString &id)
         const QString name = id.mid(workspacePrefix.size());
         KoResourceSP workspace = KisResourceServerProvider::instance()->workspaceServer()->resource("", "", name);
         return workspace && window->restoreWorkspace(workspace);
+    }
+
+    if (id.startsWith(panelPrefix)) {
+        const QString panel = id.mid(panelPrefix.size());
+        KisTouchInterface *touch = window->touchInterface();
+        if (touch && touch->isActive() && touch->sideBars()) {
+            touch->sideBars()->toggle(panel);
+            return true;
+        }
+        QDockWidget *docker = window->findChild<QDockWidget *>(panel);
+        if (docker) {
+            docker->toggleViewAction()->trigger();
+        }
+        return docker;
     }
 
     if (id.startsWith(penPrefix)) {
