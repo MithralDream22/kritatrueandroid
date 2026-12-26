@@ -7,6 +7,7 @@
 
 #include <QAbstractButton>
 #include <QAbstractSpinBox>
+#include <QAbstractSlider>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
@@ -14,6 +15,7 @@
 #include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QEvent>
 #include <QPainter>
 #include <QPushButton>
 #include <QRadioButton>
@@ -223,6 +225,22 @@ protected:
     }
 };
 
+/// Lets the page scroll where the wheel would have changed the control below it.
+class WheelToPage : public QObject
+{
+public:
+    using QObject::QObject;
+
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        if (event->type() == QEvent::Wheel) {
+            event->ignore(); // goes on to the page
+            return true;
+        }
+        return false;
+    }
+};
+
 /// A section in the list, with a dot when something in it was changed.
 class SectionButton : public QToolButton
 {
@@ -266,7 +284,8 @@ KisSettingsView::KisSettingsView(QWidget *parent)
 
     // The list of sections is a dark column of its own, the settings are on a lighter sheet
     QPalette dark = palette();
-    dark.setColor(QPalette::Window, KisTouch::mix(palette().color(QPalette::Window), Qt::black, 0.3));
+    dark.setColor(QPalette::Window, KisTouch::mix(palette().color(QPalette::Window), Qt::black,
+                                                       palette().color(QPalette::Window).lightness() > 128 ? 0.1 : 0.3));
     m_side = new QWidget(this);
     m_side->setObjectName("settingsSide");
     m_side->setAttribute(Qt::WA_StyledBackground);
@@ -681,6 +700,17 @@ void KisSettingsView::finish()
             }
         }
     }
+    WheelToPage *wheelToPage = new WheelToPage(this);
+    Q_FOREACH (QWidget *control, m_stack->findChildren<QWidget *>()) {
+        if (qobject_cast<QComboBox *>(control) || qobject_cast<QAbstractSpinBox *>(control)
+            || (qobject_cast<QAbstractSlider *>(control) && !qobject_cast<QScrollBar *>(control))) {
+            control->installEventFilter(wheelToPage);
+            if (control->focusPolicy() == Qt::WheelFocus) {
+                control->setFocusPolicy(Qt::StrongFocus);
+            }
+        }
+    }
+
     setCurrentSection(m_sections.first().title);
 }
 
@@ -869,6 +899,10 @@ void KisSettingsView::updateSearch()
     };
     QVector<Match> matches;
     for (int i = 0; i < m_entries.size(); i++) {
+        const QString &text = m_entries[i].text;
+        if (std::none_of(text.begin(), text.end(), [](QChar c) { return c.isLetter(); })) {
+            continue; // the numbers beside a curve
+        }
         KisActionCatalog::Entry entry;
         entry.text = m_entries[i].text;
         entry.hint = m_entries[i].oldNames + QLatin1Char(' ') + m_entries[i].place;

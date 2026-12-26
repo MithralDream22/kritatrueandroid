@@ -250,7 +250,7 @@ void KisTouchInterface::place()
     if (!m_bars) {
         return;
     }
-    const QRect canvas = m_active ? m_bars->arrange(rect()) : rect();
+    const QRect canvas = m_bars->arrange(rect()); // hides all when it is off
     m_layout->setContentsMargins(canvas.left(), 0, width() - 1 - canvas.right(), 0);
     if (m_pens->isVisible()) {
         // Beside the open bars, or below them if a few pens don't fit there

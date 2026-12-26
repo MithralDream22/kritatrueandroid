@@ -87,6 +87,8 @@ const KnownPanel knownPanels[] = {
     {"GridDocker", nullptr, "view-grid"},
     {"WideGamutColorSelector", nullptr, "touch-drop"},
     {"ArtisticColorSelector", nullptr, "touch-drop"},
+    {"SpecificColorSelector", nullptr, "touch-drop"},
+    {"DigitalMixer", nullptr, "touch-drop"},
     {"GamutMask", nullptr, "gamut-mask-on"},
     {"TextProperties", nullptr, "touch-text"},
     {"ToolBox", nullptr, "touch-brush"},
@@ -459,7 +461,7 @@ public:
             const KisTouchSideBars::Panel panel = m_owner->panel(id);
             QToolButton *button = KisTouch::iconButton(panel.icon, panel.name, m_itemLayout->parentWidget());
             if (panel.icon.isEmpty()) {
-                button->setText(panel.name.left(3));
+                button->setText(panel.name.left(3)); // better than several with the same picture
             } else {
                 button->setProperty("iconName", panel.icon);
             }
