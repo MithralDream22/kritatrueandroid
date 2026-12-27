@@ -78,5 +78,27 @@
         <file>light_touch-file.svg</file>
         <file>light_touch-gauge.svg</file>
         <file>light_touch-plug.svg</file>
+        <file>dark_touch-more.svg</file>
+        <file>dark_touch-trash.svg</file>
+        <file>dark_touch-edit.svg</file>
+        <file>dark_touch-copy.svg</file>
+        <file>dark_touch-duplicate.svg</file>
+        <file>dark_touch-paste.svg</file>
+        <file>dark_touch-cut.svg</file>
+        <file>dark_touch-merge.svg</file>
+        <file>dark_touch-down.svg</file>
+        <file>dark_touch-pad-level.svg</file>
+        <file>dark_touch-pad-turned.svg</file>
+        <file>light_touch-more.svg</file>
+        <file>light_touch-trash.svg</file>
+        <file>light_touch-edit.svg</file>
+        <file>light_touch-copy.svg</file>
+        <file>light_touch-duplicate.svg</file>
+        <file>light_touch-paste.svg</file>
+        <file>light_touch-cut.svg</file>
+        <file>light_touch-merge.svg</file>
+        <file>light_touch-down.svg</file>
+        <file>light_touch-pad-level.svg</file>
+        <file>light_touch-pad-turned.svg</file>
     </qresource>
 </RCC>

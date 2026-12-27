@@ -75,6 +75,7 @@
 #include "kis_canvas_resource_provider.h"
 #include "kis_selection_manager.h"
 #include "kis_statusbar.h"
+#include "touch/KisTouchMenus.h"
 #include "KisViewManager.h"
 #include "kis_zoom_manager.h"
 #include "canvas/kis_canvas2.h"
@@ -373,7 +374,10 @@ void KisLayerManager::layerProperties()
             dlg = new KisDlgLayerProperties(selectedNodes, m_view, m_view->canvas());
         }
 
-        dlg->resize(dlg->minimumSizeHint());
+        // With the touch interface, this one has chosen its size itself
+        if (!KisTouchMenus::isActive() || !qobject_cast<KisDlgLayerProperties *>(dlg)) {
+            dlg->resize(dlg->minimumSizeHint());
+        }
         dlg->setAttribute(Qt::WA_DeleteOnClose);
 
         const Qt::WindowFlags flags = dlg->windowFlags();

@@ -432,7 +432,7 @@ void KisPopupPalette::reconfigure()
 
     m_colorSelector->setMask(maskedRegion);
 
-    m_dockerHud->setFixedHeight(int(m_popupPaletteSize));
+    placeHud();
     
     // arranges the buttons around the popup palette
     // buttons are spread out from the center of the set arc length
@@ -586,7 +586,11 @@ void KisPopupPalette::slotUpdateIcons()
     m_tagsButton->setIcon(KisIconUtils::loadIcon("tag"));
     m_clearColorHistoryButton->setIcon(KisIconUtils::loadIcon("reload-preset-16"));
     m_bottomBarButton->setOnOffIcons(KisIconUtils::loadIcon("arrow-up"), KisIconUtils::loadIcon("arrow-down"));
-    m_dockerHudButton->setOnOffIcons(KisIconUtils::loadIcon("arrow-left"), KisIconUtils::loadIcon("arrow-right"));
+    if (m_hudBelow) {
+        m_dockerHudButton->setOnOffIcons(KisIconUtils::loadIcon("arrow-up"), KisIconUtils::loadIcon("arrow-down"));
+    } else {
+        m_dockerHudButton->setOnOffIcons(KisIconUtils::loadIcon("arrow-left"), KisIconUtils::loadIcon("arrow-right"));
+    }
 }
 
 void KisPopupPalette::showHudWidget(bool visible)
@@ -1169,7 +1173,41 @@ void KisPopupPalette::slotRemoveMirrorPos() {
     m_actionCollection->action("mirror_canvas_around_cursor")->setProperty("customPosition", QVariant());
 }
 
+void KisPopupPalette::placeHud()
+{
+    QGridLayout *grid = qobject_cast<QGridLayout *>(layout());
+    if (!grid || !parentWidget()) {
+        return;
+    }
+    const QSize area = parentWidget()->size();
+    const int circle = int(m_popupPaletteSize) + 2 * m_outerMargin;
+    const bool below = area.width() < area.height();
+    if (below != m_hudBelow) {
+        m_hudBelow = below;
+        grid->removeWidget(m_dockerHud);
+        if (below) {
+            grid->addWidget(m_dockerHud, 4, 0, Qt::AlignHCenter);
+        } else {
+            grid->addWidget(m_dockerHud, 0, 2, Qt::AlignVCenter);
+        }
+        grid->setColumnMinimumWidth(1, below ? 0 : WIDGET_MARGIN);
+        grid->setRowMinimumHeight(3, below ? WIDGET_MARGIN : 0);
+        slotUpdateIcons();
+    }
+    if (below) {
+        // What the circle and the zoom bar leave
+        const int rest = area.height() - 40 - circle - 2 * WIDGET_MARGIN - m_bottomBarWidget->sizeHint().height();
+        m_dockerHud->setFixedWidth(qMin(circle, area.width() - 40));
+        m_dockerHud->setFixedHeight(qBound(160, rest, 420));
+    } else {
+        m_dockerHud->setMinimumWidth(0);
+        m_dockerHud->setMaximumWidth(QWIDGETSIZE_MAX);
+        m_dockerHud->setFixedHeight(int(m_popupPaletteSize));
+    }
+}
+
 void KisPopupPalette::popup(const QPoint &position) {
+    placeHud();
     setVisible(true);
     KIS_SAFE_ASSERT_RECOVER_RETURN(parentWidget());
     const QPoint globalPos = parentWidget()->mapToGlobal(position);
@@ -1223,6 +1261,10 @@ void KisPopupPalette::ensureWithinParent(const QPoint& globalPos, bool useUpperL
 
             const QRect fitRect = kisGrowRect(parentWidget()->rect(), widgetMargin);
             paletteParentRect = kisEnsureInRect(paletteParentRect, fitRect);
+            if (paletteSize.width() > fitRect.width()) {
+                // Its edges are mostly empty, so cut off the same on both sides
+                paletteParentRect.moveLeft((parentWidget()->width() - paletteSize.width()) / 2);
+            }
             paletteGlobalPos = parentWidget()->mapToGlobal(paletteParentRect.topLeft());
         }
 

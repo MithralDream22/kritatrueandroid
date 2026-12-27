@@ -182,6 +182,7 @@ void KisColorLabelButton::setSize(uint size)
         return;
     }
     m_d->m_sizeSquared = size;
+    updateGeometry();
     update();
 }
 

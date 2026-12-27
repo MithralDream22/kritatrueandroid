@@ -20,6 +20,7 @@
 class QBoxLayout;
 class QLabel;
 class QLineEdit;
+class QPainter;
 class QScrollArea;
 class QTimer;
 class QVBoxLayout;
@@ -58,7 +59,7 @@ KRITAUI_EXPORT QLabel *note(const QString &text, QWidget *parent);
 KRITAUI_EXPORT QScrollArea *scrollArea(QWidget *parent, QVBoxLayout **content, bool horizontal = false);
 
 /// Makes Krita's own controls in @p root high enough for a finger, or as they were.
-KRITAUI_EXPORT void setFingerSized(QWidget *root, bool fingerSized, bool withToolButtons);
+KRITAUI_EXPORT void setFingerSized(QWidget *root, bool fingerSized, bool withToolButtons, int height = 36);
 
 /// Removes and deletes everything in the layout.
 KRITAUI_EXPORT void clearLayout(QLayout *layout);
@@ -99,6 +100,18 @@ public:
     void setChanged(bool changed);
     void setIndent(int indent);
 
+    /// What the end of the line says about touching it.
+    enum Ending {
+        NoEnding,
+        Arrow, ///< leads to more
+        Switch ///< goes on and off, shown by a switch instead of a color
+    };
+    void setEnding(Ending ending);
+    /// Draws the row as a card of its own, with a frame in the accent color when it is checked.
+    void setCard(bool card);
+    /// Puts a button at the end of the row.
+    void setButton(QToolButton *button);
+
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
@@ -106,12 +119,28 @@ protected:
     void paintEvent(QPaintEvent *event) override;
 
 private:
+    Ending m_ending {NoEnding};
+    bool m_card {false};
+    QToolButton *m_button {nullptr};
     QString m_detail;
     QString m_note;
     QImage m_picture;
     QSize m_pictureSize;
     int m_indent {0};
     bool m_changed {false};
+};
+
+/// Lines that belong together, on one background with thin lines between them.
+class KRITAUI_EXPORT KisTouchGroup : public QWidget
+{
+    Q_OBJECT
+public:
+    explicit KisTouchGroup(QWidget *parent);
+    void addWidget(QWidget *widget);
+    bool isEmpty() const;
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
 };
 
 /// A picture with its name in up to two lines below, for grids.
@@ -203,6 +232,10 @@ public:
     /// Opens centered and darkens the window. An empty size leaves a margin around the panel.
     void openCentered(const QSize &size = QSize());
 
+    /// Slides up from the lower edge over the whole width if the window is upright, else opens
+    /// centered with @p size. The height is not more than the content needs.
+    void openSheet(const QSize &size);
+
     /// Opens next to @p anchor, on the side of it that has more room.
     void openNextTo(QWidget *anchor, const QSize &size);
 
@@ -228,8 +261,15 @@ private:
     QPointer<QWidget> m_anchor;
     QSize m_size;
     bool m_dim {false};
+    bool m_sheet {false};
     bool m_pressedOutside {false};
 };
+
+/// Paints an on/off switch.
+KRITAUI_EXPORT void kisTouchPaintSwitch(QPainter &painter, const QRectF &rect, const QPalette &palette, Qt::CheckState state, bool enabled);
+
+/// Says at the lower edge what was done and takes it back when asked to. Goes away on its own.
+KRITAUI_EXPORT void kisTouchOfferUndo(QWidget *window, const QString &text, std::function<void()> undo);
 
 /// Asks for a name, in an overlay.
 KRITAUI_EXPORT void kisTouchAskForText(QWidget *window,

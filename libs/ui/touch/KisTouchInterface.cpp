@@ -27,6 +27,7 @@
 #include "KisPenStore.h"
 #include "KisPenTray.h"
 #include "KisPensPanel.h"
+#include "KisTouchMenus.h"
 #include "KisTouchPanels.h"
 #include "KisTouchSideBars.h"
 #include "KisTouchWidgets.h"
@@ -57,6 +58,7 @@ KisTouchInterface::KisTouchInterface(KisMainWindow *window, QStackedWidget *canv
     , m_window(window)
     , m_canvasArea(canvasArea)
     , m_layout(new QHBoxLayout(this))
+    , m_menus(new KisTouchMenus(window))
     , m_refreshCompressor(new KisSignalCompressor(20, KisSignalCompressor::POSTPONE, this))
 {
     m_layout->setContentsMargins(0, 0, 0, 0);
@@ -205,6 +207,7 @@ void KisTouchInterface::setActive(bool active)
             m_window->statusBar()->setVisible(KisConfig(true).showStatusBar());
         }
     }
+    m_menus->setActive(active);
     refresh();
     Q_EMIT sigActiveChanged(active);
 }

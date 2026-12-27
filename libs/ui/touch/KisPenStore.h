@@ -42,6 +42,12 @@ public:
     QStringList variants(const QString &name) const;
     void addVariant(const QString &pen, const QString &variant);
     void removeVariant(const QString &variant);
+    /// The variant's preset has another name now.
+    void renameVariant(const QString &from, const QString &to);
+    /// Puts back what removeVariant() took out. @p index counts like variants().
+    void insertVariant(const QString &pen, const QString &variant, int index);
+    /// Whether the preset was made as a variant and is nothing else.
+    bool isOwnVariant(const QString &variant) const;
 
     /// The variant of the pen that was used last.
     QString lastVariant(const QString &pen) const;

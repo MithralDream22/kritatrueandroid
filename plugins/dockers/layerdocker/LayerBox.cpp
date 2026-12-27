@@ -818,6 +818,7 @@ void LayerBox::slotContextMenuRequested(const QPoint &pos, const QModelIndex &in
 
     if (m_canvas) {
         QMenu menu;
+        menu.setProperty("touchTitle", activeNode->name());
         updateLayerOpMenu(index, menu);
         menu.exec(pos);
     }
@@ -852,6 +853,9 @@ void LayerBox::slotPropertiesClicked()
 void LayerBox::slotLayerOpMenuOpened()
 {
     if (!m_canvas) return;
+    if (KisNodeSP active = m_nodeManager->activeNode()) {
+        m_opLayerMenu->setProperty("touchTitle", active->name());
+    }
     updateLayerOpMenu(m_wdgLayerBox->listLayers->currentIndex(), *m_opLayerMenu);
 }
 

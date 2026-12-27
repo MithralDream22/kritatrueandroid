@@ -53,6 +53,10 @@ private:
     Private* const d;
 
     static QStyleOptionViewItem getOptions(const QStyleOptionViewItem &option, const QModelIndex &index);
+    QRect menuButtonRect(const QStyleOptionViewItem &option) const;
+    QRect withoutMenuButton(const QStyleOptionViewItem &option) const;
+    void drawMenuButton(QPainter *p, const QStyleOptionViewItem &option) const;
+
     void drawProgressBar(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const;
 
     void drawColorLabel(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const;

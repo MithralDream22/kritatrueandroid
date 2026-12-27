@@ -6,21 +6,19 @@
 #ifndef KIS_CONTROLLER_EDITOR_H
 #define KIS_CONTROLLER_EDITOR_H
 
-#include <QMap>
 #include <QWidget>
 
 #include <kritaui_export.h>
 
 class QBoxLayout;
-class QGridLayout;
 class QLabel;
 class QToolButton;
 class KisActionFinder;
 class KisMainWindow;
 
 /**
- * Maps the buttons of a controller. Touching a button in the picture, or
- * pressing it on the controller, selects it; choosing an entry in the list
+ * Maps the buttons of a controller. Touching a button in the picture or its
+ * label, or pressing it on the controller, selects it; choosing an entry in the list
  * next to it sets what it does.
  */
 class KRITAUI_EXPORT KisControllerEditor : public QWidget
@@ -30,33 +28,37 @@ public:
     KisControllerEditor(KisMainWindow *window, QWidget *parent);
     ~KisControllerEditor() override;
 
+    /// The buttons that belong to the whole page, to be put into a header.
+    QWidget *toolBar() const { return m_toolBar; }
+
     static void open(KisMainWindow *window);
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
 
 private:
-    class ButtonCard;
     class Picture;
 
-    ButtonCard *card(const QString &button);
     void select(const QString &button);
     void setHoldSide(bool hold);
     void updateTexts();
     void assign(const QString &id);
+    void setTurned(bool turned);
     void openLayoutMenu();
     void setTesting(bool testing);
 
 private:
     KisMainWindow *m_window;
     QBoxLayout *m_body;
+    QWidget *m_toolBar;
     Picture *m_picture;
-    QGridLayout *m_extraLayout;
-    QMap<QString, ButtonCard *> m_cards;
+    QToolButton *m_levelButton;
+    QToolButton *m_turnedButton;
     QWidget *m_editSide;
     QLabel *m_testNote;
     QLabel *m_deviceLabel;
     QLabel *m_selectedLabel;
+    QLabel *m_printedLabel;
     QToolButton *m_layoutButton;
     QToolButton *m_testButton;
     QToolButton *m_tapButton;

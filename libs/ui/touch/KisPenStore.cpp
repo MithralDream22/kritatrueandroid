@@ -155,6 +155,36 @@ void KisPenStore::removeVariant(const QString &variant)
     save();
 }
 
+void KisPenStore::renameVariant(const QString &from, const QString &to)
+{
+    const QString pen = penOf(from);
+    const int index = m_variants.value(pen).indexOf(from);
+    if (index < 0 || from == to) {
+        return;
+    }
+    m_variants[pen][index] = to;
+    if (m_last.value(pen) == from) {
+        m_last[pen] = to;
+    }
+    save();
+}
+
+void KisPenStore::insertVariant(const QString &pen, const QString &variant, int index)
+{
+    if (penOf(variant) != variant) {
+        return;
+    }
+    QStringList &others = m_variants[pen];
+    others.insert(qBound(0, index - 1, others.size()), variant);
+    save();
+}
+
+bool KisPenStore::isOwnVariant(const QString &variant) const
+{
+    const QString pen = penOf(variant);
+    return pen != variant && variant.startsWith(pen + separator);
+}
+
 QString KisPenStore::lastVariant(const QString &pen) const
 {
     const QString last = m_last.value(pen, pen);

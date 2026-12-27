@@ -65,6 +65,9 @@ protected Q_SLOTS:
     void slotFlagsValueChangedInternally();
 
 private:
+    /// Larger controls in two columns, or one below the other in an upright window.
+    void arrangeForTouch();
+
     struct Private;
     const QScopedPointer<Private> d;
 };

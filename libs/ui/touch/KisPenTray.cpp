@@ -17,9 +17,12 @@
 
 #include <KisKineticScroller.h>
 #include <KisPaintOpPresetUpdateProxy.h>
+#include <KisResourceModel.h>
+#include <KisResourceTypes.h>
 #include <KisResourceUserOperations.h>
 #include <KoResourceServer.h>
 #include <brushengine/kis_paintop_preset.h>
+#include <kis_icon_utils.h>
 #include <kis_signal_compressor.h>
 
 #include "KisActionCatalog.h"
@@ -275,6 +278,103 @@ void KisPenTray::saveCurrentPen(KisMainWindow *window)
     }
 }
 
+namespace
+{
+/// Saves a copy of @p preset as a variant. @return the copy's name, or nothing if that failed.
+QString addVariantPreset(KisMainWindow *window, KisPaintOpPresetSP preset, const QString &pen, const QString &label)
+{
+    const QString name = KisPenStore::variantName(pen, label);
+    KisPaintOpPresetSP variant = preset->clone().dynamicCast<KisPaintOpPreset>();
+    variant->setResourceId(-1);
+    variant->setName(name);
+    QString fileName = name;
+    fileName.replace(QLatin1Char(' '), QLatin1Char('_')).replace(QLatin1Char('.'), QLatin1Char('_'));
+    fileName.replace(QLatin1Char('/'), QLatin1Char('_')).replace(QChar(0xB7), QLatin1Char('-'));
+    variant->setFilename(fileName + variant->defaultFileExtension());
+    variant->setImage(preset->image());
+    variant->setValid(true);
+    variant->setStorageLocation("");
+    return KisResourceUserOperations::addResourceWithUserInput(window, variant) ? name : QString();
+}
+
+bool setPresetActive(KisPaintOpPresetSP preset, bool active)
+{
+    KisResourceModel model(ResourceType::PaintOpPresets);
+    model.setResourceFilter(KisResourceModel::ShowAllResources);
+    return model.setResourceActive(model.indexForResource(preset), active);
+}
+}
+
+void KisPenTray::openVariantMenu(KisMainWindow *window, const QString &variant, QWidget *anchor)
+{
+    KisPenStore *store = KisPenStore::instance();
+    const QString pen = store->penOf(variant);
+    const QString label = store->variantLabel(variant);
+    KisPaintOpPresetSP preset = KisPenStore::preset(variant);
+    if (!preset) {
+        return;
+    }
+    const int index = store->variants(pen).indexOf(variant);
+
+    // Taking away the pen in use means going back to its original
+    auto leave = [=]() {
+        KisPaintOpPresetSP current = window->viewManager()->canvasResourceProvider()->currentPreset();
+        const bool inUse = current && current->name() == variant;
+        if (inUse) {
+            selectPen(window, pen);
+        }
+        return inUse;
+    };
+
+    QMenu menu(window);
+    menu.setStyleSheet(KisTouch::menuStyleSheet(window->palette()));
+    menu.setProperty("touchTitle", label);
+    if (store->isOwnVariant(variant)) {
+        connect(menu.addAction(KisIconUtils::loadIcon("touch-edit"), i18n("Rename")), &QAction::triggered, store, [=]() {
+            kisTouchAskForText(window, i18n("Rename %1", label), label, i18n("Rename"), [=](const QString &text) {
+                if (text == label) {
+                    return;
+                }
+                const QString name = KisPenStore::variantName(pen, text);
+                if (KisResourceUserOperations::renameResourceWithUserInput(window, preset, name)) {
+                    store->renameVariant(variant, name);
+                }
+            });
+        });
+    }
+    connect(menu.addAction(KisIconUtils::loadIcon("touch-duplicate"), i18n("Duplicate")), &QAction::triggered, store, [=]() {
+        const QString name = addVariantPreset(window, preset, pen, i18nc("Name of a copied variant of a pen", "%1 copy", label));
+        if (!name.isEmpty()) {
+            store->addVariant(pen, name);
+            selectPen(window, name);
+        }
+    });
+    if (store->isOwnVariant(variant)) {
+        connect(menu.addAction(KisIconUtils::loadIcon("touch-trash"), i18n("Delete variant")), &QAction::triggered, store, [=]() {
+            const bool inUse = leave();
+            if (!setPresetActive(preset, false)) {
+                return;
+            }
+            store->removeVariant(variant);
+            kisTouchOfferUndo(window, i18n("\"%1\" deleted", label), [=]() {
+                setPresetActive(preset, true);
+                store->insertVariant(pen, variant, index);
+                if (inUse) {
+                    selectPen(window, variant);
+                }
+            });
+        });
+    } else if (variant != pen) {
+        // A pen of Krita's or the user's that was joined with this one is only let go
+        connect(menu.addAction(KisIconUtils::loadIcon("touch-trash"), i18n("Take out of this pen")), &QAction::triggered, store, [=]() {
+            leave();
+            store->removeVariant(variant);
+            kisTouchOfferUndo(window, i18n("\"%1\" taken out", label), [=]() { store->insertVariant(pen, variant, index); });
+        });
+    }
+    menu.exec(anchor->mapToGlobal(QPoint(anchor->width() + 4, 0)));
+}
+
 void KisPenTray::saveAsVariant(KisMainWindow *window)
 {
     KisPaintOpPresetSP preset = window->viewManager()->canvasResourceProvider()->currentPreset();
@@ -287,18 +387,8 @@ void KisPenTray::saveAsVariant(KisMainWindow *window)
 
     kisTouchAskForText(window, i18n("New variant of %1", KisPenStore::displayName(pen)), suggestion, i18n("Save"),
                        [=](const QString &label) {
-        const QString name = KisPenStore::variantName(pen, label);
-        KisPaintOpPresetSP variant = preset->clone().dynamicCast<KisPaintOpPreset>();
-        variant->setResourceId(-1);
-        variant->setName(name);
-        QString fileName = name;
-        fileName.replace(QLatin1Char(' '), QLatin1Char('_')).replace(QLatin1Char('.'), QLatin1Char('_'));
-        fileName.replace(QLatin1Char('/'), QLatin1Char('_')).replace(QChar(0xB7), QLatin1Char('-'));
-        variant->setFilename(fileName + variant->defaultFileExtension());
-        variant->setImage(preset->image());
-        variant->setValid(true);
-        variant->setStorageLocation("");
-        if (!KisResourceUserOperations::addResourceWithUserInput(window, variant)) {
+        const QString name = addVariantPreset(window, preset, pen, label);
+        if (name.isEmpty()) {
             return;
         }
         // The changes live on in the variant, the pen itself stays as it was saved.
@@ -321,6 +411,7 @@ void KisPenTray::openPenMenu(KisMainWindow *window, const QString &pen, bool hor
 
     QMenu menu(window);
     menu.setStyleSheet(KisTouch::menuStyleSheet(window->palette()));
+    menu.setProperty("touchTitle", KisPenStore::displayName(pen));
     menu.addSection(KisPenStore::displayName(pen));
     QAction *back = menu.addAction(horizontal ? i18n("Move left") : i18n("Move up"));
     back->setEnabled(position > 0);

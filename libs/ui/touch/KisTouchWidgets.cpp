@@ -170,7 +170,7 @@ QScrollArea *scrollArea(QWidget *parent, QVBoxLayout **content, bool horizontal)
     return area;
 }
 
-void setFingerSized(QWidget *root, bool fingerSized, bool withToolButtons)
+void setFingerSized(QWidget *root, bool fingerSized, bool withToolButtons, int height)
 {
     const char before[] = "touchHeightBefore";
     Q_FOREACH (QWidget *widget, root->findChildren<QWidget *>()) {
@@ -180,9 +180,9 @@ void setFingerSized(QWidget *root, bool fingerSized, bool withToolButtons)
         const bool isButton = withToolButtons && qobject_cast<QToolButton *>(widget)
             && !qobject_cast<QAbstractSpinBox *>(widget->parentWidget());
         const QVariant saved = widget->property(before);
-        if (fingerSized && !saved.isValid() && (isBox || isButton) && widget->maximumHeight() > 36) {
+        if (fingerSized && !saved.isValid() && (isBox || isButton) && widget->maximumHeight() > height) {
             widget->setProperty(before, widget->minimumHeight());
-            widget->setMinimumHeight(36);
+            widget->setMinimumHeight(height);
         } else if (!fingerSized && saved.isValid()) {
             widget->setMinimumHeight(saved.toInt());
             widget->setProperty(before, QVariant());
@@ -287,6 +287,27 @@ void KisTouchRow::setIndent(int indent)
     update();
 }
 
+void KisTouchRow::setEnding(Ending ending)
+{
+    m_ending = ending;
+    update();
+}
+
+void KisTouchRow::setCard(bool card)
+{
+    m_card = card;
+    update();
+}
+
+void KisTouchRow::setButton(QToolButton *button)
+{
+    m_button = button;
+    QHBoxLayout *layout = new QHBoxLayout(this);
+    layout->setContentsMargins(0, 0, 2, 0);
+    layout->addStretch();
+    layout->addWidget(button);
+}
+
 QSize KisTouchRow::sizeHint() const
 {
     const int lines = fontMetrics().height() * (m_note.isEmpty() ? 1 : 2) + 12;
@@ -303,20 +324,39 @@ void KisTouchRow::paintEvent(QPaintEvent *)
     QPainter painter(this);
     painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
     const QColor window = palette().color(QPalette::Window);
-    const bool active = isChecked() || isDown();
+    const bool active = (isChecked() && m_ending != Switch && !m_card) || isDown();
     QColor text = palette().color(active ? QPalette::HighlightedText : QPalette::WindowText);
     if (!isEnabled()) {
         text = KisTouch::mix(window, text, 0.4);
     }
     const QColor dim = active ? text : KisTouch::mix(window, text, 0.65);
     const QRect area = rect().adjusted(m_indent, 1, 0, -1);
-    if (active || (isEnabled() && underMouse())) {
+    if (m_card && !active) {
+        const QColor accent = palette().color(QPalette::Highlight);
+        const QColor fill = KisTouch::mix(window, text, 0.07);
+        painter.setPen(QPen(isChecked() ? accent : KisTouch::mix(window, text, 0.22), isChecked() ? 2 : 1));
+        painter.setBrush(isChecked() ? KisTouch::mix(fill, accent, 0.16) : fill);
+        painter.drawRoundedRect(QRectF(area).adjusted(1, 1, -1, -1), 10, 10);
+    } else if (active || (isEnabled() && underMouse())) {
         painter.setPen(Qt::NoPen);
         painter.setBrush(active ? palette().color(QPalette::Highlight) : KisTouch::mix(window, text, 0.08));
         painter.drawRoundedRect(area, 10, 10);
     }
 
     QRect inner = area.adjusted(12, 0, -12, 0);
+    if (m_button) {
+        inner.setRight(width() - m_button->width() - 6);
+    }
+    if (m_ending == Switch) {
+        kisTouchPaintSwitch(painter, QRectF(inner.right() - 46, inner.center().y() - 13, 46, 27), palette(),
+                            isChecked() ? Qt::Checked : Qt::Unchecked, isEnabled());
+        inner.setRight(inner.right() - 58);
+    } else if (m_ending == Arrow) {
+        painter.setPen(QPen(dim, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        const QPointF tip(inner.right() - 2, inner.center().y() + 0.5);
+        painter.drawPolyline(QPolygonF() << tip + QPointF(-5, -5) << tip << tip + QPointF(-5, 5));
+        inner.setRight(inner.right() - 18);
+    }
     if (!m_picture.isNull()) {
         const QRect pictureRect(QPoint(area.left() + 6, area.center().y() - m_pictureSize.height() / 2), m_pictureSize);
         QPainterPath clip;
@@ -355,6 +395,44 @@ void KisTouchRow::paintEvent(QPaintEvent *)
     painter.setPen(dim);
     painter.drawText(QRect(inner.left(), top + line, inner.width(), line), Qt::AlignLeft | Qt::AlignVCenter,
                      painter.fontMetrics().elidedText(m_note, Qt::ElideRight, inner.width()));
+}
+
+// ---- KisTouchGroup
+
+KisTouchGroup::KisTouchGroup(QWidget *parent)
+    : QWidget(parent)
+{
+    QVBoxLayout *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(1, 1, 1, 1);
+    layout->setSpacing(1);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+void KisTouchGroup::addWidget(QWidget *widget)
+{
+    layout()->addWidget(widget);
+}
+
+bool KisTouchGroup::isEmpty() const
+{
+    return layout()->count() == 0;
+}
+
+void KisTouchGroup::paintEvent(QPaintEvent *)
+{
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const QColor window = palette().color(QPalette::Window);
+    const QColor text = palette().color(QPalette::WindowText);
+    const QColor line = KisTouch::mix(window, text, 0.18);
+    painter.setPen(line);
+    painter.setBrush(KisTouch::mix(window, text, 0.07));
+    painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 12, 12);
+    painter.setRenderHint(QPainter::Antialiasing, false);
+    for (int i = 1; i < layout()->count(); i++) {
+        const int y = layout()->itemAt(i)->geometry().top() - 1;
+        painter.drawLine(1, y, width() - 2, y);
+    }
 }
 
 // ---- KisTouchTile
@@ -658,6 +736,14 @@ void KisTouchOverlay::openCentered(const QSize &size)
     open();
 }
 
+void KisTouchOverlay::openSheet(const QSize &size)
+{
+    m_size = size;
+    m_dim = true;
+    m_sheet = true;
+    open();
+}
+
 void KisTouchOverlay::openNextTo(QWidget *anchor, const QSize &size)
 {
     m_anchor = anchor;
@@ -678,6 +764,18 @@ void KisTouchOverlay::open()
 void KisTouchOverlay::placePanel()
 {
     setGeometry(parentWidget()->rect());
+
+    if (m_sheet) {
+        const int content = m_panel->sizeHint().height();
+        if (width() < height()) {
+            const int wanted = qMin(content, height() * 4 / 5);
+            m_panel->setGeometry(0, height() - wanted, width(), wanted);
+            return;
+        }
+        const QSize size = m_size.boundedTo(QSize(m_size.width(), content)).boundedTo(this->size() - QSize(24, 24));
+        m_panel->setGeometry(QRect(QPoint((width() - size.width()) / 2, (height() - size.height()) / 2), size));
+        return;
+    }
 
     const int margin = 12;
     const QRect area = rect().adjusted(margin, margin, -margin, -margin);
@@ -765,6 +863,92 @@ void KisTouchOverlay::keyPressEvent(QKeyEvent *event)
         return;
     }
     QWidget::keyPressEvent(event);
+}
+
+// ---- small things
+
+void kisTouchPaintSwitch(QPainter &painter, const QRectF &rect, const QPalette &palette, Qt::CheckState state, bool enabled)
+{
+    const QColor window = palette.color(QPalette::Window);
+    const QColor text = palette.color(QPalette::WindowText);
+    const bool on = state == Qt::Checked;
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    if (!enabled) {
+        painter.setOpacity(0.45);
+    }
+    const QColor frame = on ? palette.color(QPalette::Highlight) : KisTouch::mix(window, text, 0.55);
+    painter.setPen(QPen(frame, 2));
+    painter.setBrush(on ? frame : palette.color(QPalette::Base));
+    const QRectF outline = rect.adjusted(1, 1, -1, -1);
+    painter.drawRoundedRect(outline, outline.height() / 2, outline.height() / 2);
+    const qreal radius = outline.height() / 2 - 3.5;
+    const qreal x = state == Qt::PartiallyChecked ? outline.center().x()
+        : on                                     ? outline.right() - outline.height() / 2
+                                                 : outline.left() + outline.height() / 2;
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(on ? palette.color(QPalette::HighlightedText) : KisTouch::mix(window, text, 0.75));
+    painter.drawEllipse(QPointF(x, outline.center().y()), radius, radius);
+    painter.restore();
+}
+
+namespace
+{
+/// Stays at the lower edge of the window.
+class UndoBar : public QFrame
+{
+public:
+    explicit UndoBar(QWidget *window)
+        : QFrame(window)
+    {
+        window->installEventFilter(this);
+    }
+
+    void place()
+    {
+        const QSize area = parentWidget()->size();
+        const QSize size(qMin(area.width() - 24, 460), sizeHint().height());
+        setGeometry(QRect(QPoint((area.width() - size.width()) / 2, area.height() - size.height() - 16), size));
+    }
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (watched == parentWidget() && event->type() == QEvent::Resize) {
+            place();
+        }
+        return QFrame::eventFilter(watched, event);
+    }
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override { event->accept(); }
+};
+}
+
+void kisTouchOfferUndo(QWidget *window, const QString &text, std::function<void()> undo)
+{
+    window = window->window();
+    static QPointer<UndoBar> previous;
+    delete previous;
+    UndoBar *bar = new UndoBar(window);
+    previous = bar;
+    bar->setObjectName("touchPanel");
+    bar->setStyleSheet(KisTouch::styleSheet(window->palette()));
+    QHBoxLayout *layout = new QHBoxLayout(bar);
+    layout->setContentsMargins(18, 6, 6, 6);
+    QLabel *label = new QLabel(text, bar);
+    label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    layout->addWidget(label, 1);
+    QToolButton *button = KisTouch::textButton(i18n("Undo"), bar, true);
+    layout->addWidget(button);
+    QObject::connect(button, &QToolButton::clicked, bar, [bar, undo]() {
+        bar->hide();
+        bar->deleteLater();
+        undo();
+    });
+    QTimer::singleShot(10000, bar, &QObject::deleteLater);
+    bar->place();
+    bar->show();
+    bar->raise();
 }
 
 // ---- questions

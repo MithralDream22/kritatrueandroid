@@ -47,6 +47,9 @@ public:
     /// Offers to move, join and remove a pen of the user's.
     static void openPenMenu(KisMainWindow *window, const QString &pen, bool horizontal, QWidget *anchor);
 
+    /// Offers to rename, duplicate and delete a variant.
+    static void openVariantMenu(KisMainWindow *window, const QString &variant, QWidget *anchor);
+
 Q_SIGNALS:
     void sigSettingsWanted();
     void sigSizeChanged();

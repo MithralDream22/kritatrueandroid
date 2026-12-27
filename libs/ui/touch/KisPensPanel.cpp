@@ -82,7 +82,7 @@ KisPensPanel::KisPensPanel(KisMainWindow *window, QWidget *parent)
     listLayout->setContentsMargins(0, 0, 0, 0);
     listLayout->setSpacing(6);
     listLayout->addWidget(KisTouch::scrollArea(m_list, &m_rows), 1);
-    m_rows->setSpacing(2);
+    m_rows->setSpacing(4);
 
     m_changes = new QWidget(m_list);
     QHBoxLayout *changes = new QHBoxLayout(m_changes);
@@ -226,6 +226,13 @@ void KisPensPanel::rebuild()
                 variantRow->setChecked(variant == currentName);
                 KisPenTray::selectPen(m_window, variant);
             });
+            variantRow->setCard(true);
+            QToolButton *more = KisTouch::iconButton("touch-more", i18n("Rename, duplicate or delete"), variantRow);
+            variantRow->setButton(more);
+            connect(more, &QToolButton::clicked, this, [this, variant, more]() {
+                KisPenTray::openVariantMenu(m_window, variant, more);
+            });
+            new KisTouchLongPress(variantRow, [this, variant, more]() { KisPenTray::openVariantMenu(m_window, variant, more); });
             m_rows->addWidget(variantRow);
             if (variant == currentName) {
                 m_currentVariant = variantRow;

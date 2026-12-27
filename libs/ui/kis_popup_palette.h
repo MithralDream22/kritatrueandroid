@@ -111,6 +111,8 @@ protected:
 
 private:
     void reconfigure();
+    /// The brush settings open at the right, or below in a window that is too narrow for that.
+    void placeHud();
 
     QPainterPath drawDonutPathFull(int, int, int, int);
     QPainterPath drawDonutPathAngle(int, int, int);
@@ -198,6 +200,7 @@ private:
 
     QSpacerItem *m_mainArea {0};
     KisDockerHud *m_dockerHud {0};
+    bool m_hudBelow {false};
     QWidget* m_bottomBarWidget {0};
     qreal m_popupPaletteSize {385.0};
     qreal m_colorHistoryInnerRadius {72.0};

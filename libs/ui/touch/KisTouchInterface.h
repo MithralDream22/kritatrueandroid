@@ -18,6 +18,7 @@ class QStackedWidget;
 class KisMainWindow;
 class KisPenTray;
 class KisSignalCompressor;
+class KisTouchMenus;
 class KisTouchSideBars;
 
 /**
@@ -94,6 +95,7 @@ private:
     QStackedWidget *m_canvasArea;
     QHBoxLayout *m_layout;
     KisTouchSideBars *m_bars {nullptr};
+    KisTouchMenus *m_menus;
     KisPenTray *m_pens {nullptr};
     KisSignalCompressor *m_refreshCompressor;
     QByteArray m_classicState;

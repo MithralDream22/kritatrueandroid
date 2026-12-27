@@ -380,6 +380,7 @@ set(kritaui_LIB_SRCS
     touch/KisSideBarEditor.cpp
     touch/KisSettingsView.cpp
     touch/KisTouchInterface.cpp
+    touch/KisTouchMenus.cpp
     touch/KisTouchPanels.cpp
     touch/KisTouchSideBars.cpp
     touch/KisTouchWidgets.cpp

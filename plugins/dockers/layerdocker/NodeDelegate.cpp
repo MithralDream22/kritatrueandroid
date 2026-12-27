@@ -21,10 +21,14 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPointer>
+#include <QPersistentModelIndex>
+#include <QTimer>
 #include <QStyle>
 #include <QStyleOptionViewItem>
 #include <QBitmap>
 #include <QToolTip>
+
+#include <touch/KisTouchMenus.h>
 
 #include <klocalizedstring.h>
 #include "kis_node_view_color_scheme.h"
@@ -56,6 +60,7 @@ public:
     QRect thumbnailGeometry;
     int thumbnailSize {-1};
     int rowHeight {-1};
+    QPersistentModelIndex menuIndex; ///< the layer whose menu button is pressed
 
     QList<QModelIndex> shiftClickedIndexes;
 
@@ -133,6 +138,10 @@ void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QMode
         } else {
             p->setFont(option.font);
             drawColorLabel(p, option, index);
+            if (KisTouchMenus::isActive()) {
+                drawMenuButton(p, option);
+                option.rect = withoutMenuButton(option);
+            }
             drawThumbnail(p, option, index);
             drawText(p, option, index); // BUG: Creating group moves things around (RTL-layout alignment)
             drawIcons(p, option, index);
@@ -142,6 +151,39 @@ void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QMode
 
             drawProgressBar(p, option, index);
         }
+    }
+    p->restore();
+}
+
+// With fingers there is no right click, so each layer gets a button for its menu
+QRect NodeDelegate::menuButtonRect(const QStyleOptionViewItem &option) const
+{
+    const int width = 36;
+    QRect rect = option.rect;
+    if (option.direction == Qt::RightToLeft) {
+        rect.setRight(rect.left() + width - 1);
+    } else {
+        rect.setLeft(rect.right() - width + 1);
+    }
+    return rect;
+}
+
+QRect NodeDelegate::withoutMenuButton(const QStyleOptionViewItem &option) const
+{
+    const int width = menuButtonRect(option).width();
+    return option.direction == Qt::RightToLeft ? option.rect.adjusted(width, 0, 0, 0) : option.rect.adjusted(0, 0, -width, 0);
+}
+
+void NodeDelegate::drawMenuButton(QPainter *p, const QStyleOptionViewItem &option) const
+{
+    const bool selected = option.state & QStyle::State_Selected;
+    const QPointF center = QRectF(menuButtonRect(option)).center();
+    p->save();
+    p->setRenderHint(QPainter::Antialiasing);
+    p->setPen(Qt::NoPen);
+    p->setBrush(option.palette.color(selected ? QPalette::HighlightedText : QPalette::Text));
+    for (int i = -1; i <= 1; i++) {
+        p->drawEllipse(center + QPointF(0, i * 6), 1.8, 1.8);
     }
     p->restore();
 }
@@ -1033,8 +1075,32 @@ NodeDelegate::Private::propForMousePos(const QModelIndex &index, const QPoint &m
     return boost::none;
 }
 
-bool NodeDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &option, const QModelIndex &index)
+bool NodeDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &fullOption, const QModelIndex &index)
 {
+    QStyleOptionViewItem option = fullOption;
+    if (KisTouchMenus::isActive() && index.column() == NodeView::DEFAULT_COL) {
+        const bool press = event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick;
+        if (press || event->type() == QEvent::MouseButtonRelease) {
+            const QRect button = menuButtonRect(option);
+            if (button.contains(static_cast<QMouseEvent *>(event)->pos())) {
+                if (event->type() == QEvent::MouseButtonRelease && index == d->menuIndex) {
+                    const QPersistentModelIndex target(index);
+                    const QPoint pos = d->view->viewport()->mapToGlobal(button.topRight() + QPoint(4, 0));
+                    // The view has to be done with the click before the menu holds it up
+                    QTimer::singleShot(0, d->view, [this, target, pos]() {
+                        if (target.isValid()) {
+                            d->view->setCurrentIndex(target);
+                            d->view->showContextMenu(pos, target);
+                        }
+                    });
+                }
+                d->menuIndex = press ? QPersistentModelIndex(index) : QPersistentModelIndex();
+                return true;
+            }
+        }
+        option.rect = withoutMenuButton(option);
+    }
+
     //Explicitly handle mouse release events
     if (event->type() == QEvent::MouseButtonRelease &&index.flags() & Qt::ItemIsEnabled)  {
         //For some reason qt5 doesn't give us which button was released, From my testing i couldn't get a release event on rmb, so we assume that it's lmb

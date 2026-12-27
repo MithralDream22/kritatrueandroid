@@ -11,6 +11,9 @@
 #include <QLayout>
 #include <QString>
 #include <QGroupBox>
+#include <QLabel>
+#include <QScreen>
+#include <QScrollArea>
 #include <QVBoxLayout>
 
 #include <klocalizedstring.h>
@@ -22,6 +25,8 @@
 #include <kis_debug.h>
 #include <kis_global.h>
 
+#include "touch/KisTouchMenus.h"
+#include "touch/KisTouchWidgets.h"
 #include "widgets/kis_cmb_composite.h"
 #include "KoColorProfile.h"
 #include "kis_multinode_property.h"
@@ -192,6 +197,98 @@ KisDlgLayerProperties::KisDlgLayerProperties(KisNodeList nodes, KisViewManager *
     }
 
     connect(&d->updatesCompressor, SIGNAL(timeout()), SLOT(updatePreview()));
+
+    if (KisTouchMenus::isActive()) {
+        arrangeForTouch();
+    }
+}
+
+void KisDlgLayerProperties::arrangeForTouch()
+{
+    WdgLayerProperties *page = d->page;
+    const QSize area = d->view->mainWindowAsQWidget()->size();
+    const bool upright = area.width() < area.height();
+
+    delete page->layout();
+    Q_FOREACH (QWidget *widget, page->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly)) {
+        widget->hide();
+    }
+
+    QVBoxLayout *outer = new QVBoxLayout(page);
+    outer->setContentsMargins(0, 0, 0, 0);
+    QVBoxLayout *rows = nullptr;
+    QScrollArea *scroll = KisTouch::scrollArea(page, &rows);
+    outer->addWidget(scroll);
+    QWidget *content = rows->parentWidget();
+    QBoxLayout *columns = new QBoxLayout(upright ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    columns->setSpacing(upright ? 12 : 24);
+    rows->addLayout(columns);
+    rows->addStretch();
+
+    QVBoxLayout *values = new QVBoxLayout;
+    values->setSpacing(4);
+    columns->addLayout(values, 1);
+    // With several layers, the check box in front says whether to change this for all of them
+    const bool several = d->nodes.size() > 1;
+    auto addValue = [&](QCheckBox *check, QLabel *title, QWidget *editor) {
+        QHBoxLayout *line = new QHBoxLayout;
+        line->addWidget(check);
+        check->setVisible(several);
+        title->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        line->addWidget(title, 1);
+        title->show();
+        values->addLayout(line);
+        editor->setMinimumHeight(44);
+        values->addWidget(editor);
+        editor->show();
+        values->addSpacing(6);
+    };
+    addValue(page->chkName, page->lblName, page->editName);
+    addValue(page->chkOpacity, page->lblOpacity, page->intOpacity);
+    addValue(page->chkCompositeOp, page->lblCompositeOp, page->cmbComposite);
+    page->cmbComposite->setAccessibleName(i18n("Blending mode"));
+    page->colorLabelSelector->setButtonSize(32);
+    addValue(page->chkColorLabel, page->lblColorLabel, page->colorLabelSelector);
+
+    auto addFact = [&](QLabel *title, QLabel *fact) {
+        QHBoxLayout *line = new QHBoxLayout;
+        title->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+        line->addWidget(title);
+        fact->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        fact->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        fact->setToolTip(fact->text());
+        line->addWidget(fact, 1);
+        values->addLayout(line);
+        title->show();
+        fact->show();
+    };
+    addFact(page->lblColorSpaceTitle, page->lblColorSpace);
+    addFact(page->lblProfileTitle, page->lblProfile);
+    addFact(page->lblDimensionsTitle, page->lblDimensions);
+    values->addStretch();
+
+    QVBoxLayout *switches = new QVBoxLayout;
+    switches->setSpacing(6);
+    columns->addLayout(switches, 1);
+    auto addSwitches = [&](const QString &title, const QList<QPointer<QCheckBox>> &boxes) {
+        if (boxes.isEmpty()) {
+            return;
+        }
+        switches->addWidget(KisTouch::heading(title, content));
+        KisTouchGroup *group = new KisTouchGroup(content);
+        Q_FOREACH (const QPointer<QCheckBox> &box, boxes) {
+            group->addWidget(box);
+            KisTouchMenus::makeSwitch(box);
+            box->show();
+        }
+        switches->addWidget(group);
+    };
+    addSwitches(i18n("Properties"), d->layerPropCheckboxes);
+    addSwitches(i18n("Active channels"), d->channelFlagsCheckboxes);
+    switches->addStretch();
+
+    const QSize wanted(upright ? area.width() - 24 : 720, rows->sizeHint().height() + 90);
+    resize(wanted.boundedTo(area - QSize(24, 40)));
 }
 
 KisDlgLayerProperties::~KisDlgLayerProperties()
